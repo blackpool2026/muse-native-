@@ -146,7 +146,7 @@ fun MainContent(vm: MuseViewModel) {
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) vm.applyCover(uri) else vm.cancelCover()
     }
-    LaunchedEffect(vm.coverTargets) { if (vm.coverTargets != null) coverPicker.launch("image/*") }
+    LaunchedEffect(vm.coverStep) { if (vm.coverTargets != null && vm.coverStep == 1) coverPicker.launch("image/*") }
     LaunchedEffect(vm.hasPerm, vm.allFolders.size, vm.settings.onboarded) {
         if (!vm.settings.onboarded && vm.allFolders.isNotEmpty() && vm.current == null) vm.push(Route.FolderPicker)
     }
@@ -177,6 +177,8 @@ fun MainContent(vm: MuseViewModel) {
         ) { PlayerScreen(vm, ui) }
         val ids = vm.pickerIds
         if (ids != null) PlaylistPicker(vm, ids)
+        if (vm.coverTargets != null && vm.coverStep == 0) CoverChooser(vm)
+        if (vm.coverTargets != null && vm.coverStep == 2) CoverSearchScreen(vm)
         vm.pendingTutorial?.let { TutorialDialog(vm, it) }
     }
 }

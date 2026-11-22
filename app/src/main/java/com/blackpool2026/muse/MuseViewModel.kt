@@ -237,15 +237,45 @@ class MuseViewModel(app: Application) : AndroidViewModel(app) {
     /** Canciones a las que se aplicará la imagen que el usuario elija; la pantalla principal abre el selector. */
     var coverTargets by mutableStateOf<List<Long>?>(null); private set
 
+    /** Paso del cambio de portada: 0 = elegir origen, 1 = galería, 2 = buscar en internet. */
+    var coverStep by mutableStateOf(0); private set
+    /** Texto de búsqueda inicial para la portada (título + artista, o álbum si son varias). */
+    var coverQuery by mutableStateOf(""); private set
+
     fun requestCover(list: List<Song>) {
-        if (list.isNotEmpty()) coverTargets = list.map { it.id }
+        if (list.isEmpty()) return
+        coverTargets = list.map { it.id }
+        coverStep = 0
+        val f = list.first()
+        coverQuery = if (list.size > 1 && list.all { it.album == f.album } && f.album.isNotBlank())
+            com.blackpool2026.muse.data.CoverSearch.cleanQuery(f.album, f.artist)
+        else com.blackpool2026.muse.data.CoverSearch.cleanQuery(f.title, f.artist)
     }
 
-    fun cancelCover() { coverTargets = null }
+    fun coverFromGallery() { if (coverTargets != null) coverStep = 1 }
+    fun coverFromWeb() { if (coverTargets != null) coverStep = 2 }
+
+    fun cancelCover() { coverTargets = null; coverStep = 0 }
+
+    /** Descarga la imagen de `url` y la pone como portada de las canciones elegidas. */
+    fun applyCoverUrl(url: String, onFail: () -> Unit = {}) {
+        val ids = coverTargets ?: return
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                val b = com.blackpool2026.muse.data.CoverSearch.download(url)
+                b != null && Covers.setCustomBytes(ids, b)
+            }
+            if (ok) {
+                coverTargets = null; coverStep = 0
+                Covers.notifyChanged(); widgetRefresh()
+                toast(if (ids.size == 1) "Portada cambiada" else "Portada aplicada a ${ids.size} canciones")
+            } else { onFail(); toast("No se pudo descargar esa imagen") }
+        }
+    }
 
     fun applyCover(uri: Uri) {
         val ids = coverTargets ?: return
-        coverTargets = null
+        coverTargets = null; coverStep = 0
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) { Covers.setCustom(ctx, ids, uri) }
             Covers.notifyChanged()

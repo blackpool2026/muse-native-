@@ -80,8 +80,13 @@ object Covers {
 
     /** Guarda una imagen elegida por el usuario como portada de todas esas canciones. Ejecutar fuera del hilo principal. */
     fun setCustom(ctx: Context, ids: List<Long>, uri: Uri): Boolean {
+        val bytes = try { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } } catch (_: Throwable) { null }
+        return bytes != null && setCustomBytes(ids, bytes)
+    }
+
+    /** Igual que [setCustom] pero con los bytes de la imagen ya descargados. */
+    fun setCustomBytes(ids: List<Long>, bytes: ByteArray): Boolean {
         return try {
-            val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return false
             val src = decodeBytes(bytes, 640) ?: return false
             val side = minOf(src.width, src.height)
             val sq = Bitmap.createBitmap(src, (src.width - side) / 2, (src.height - side) / 2, side, side)
