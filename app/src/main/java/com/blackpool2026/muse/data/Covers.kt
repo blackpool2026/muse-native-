@@ -102,6 +102,47 @@ object Covers {
         } catch (_: Throwable) { false }
     }
 
+    /**
+     * Guarda `src` como portada cuadrada de 640 px. Si `fit` es falso se recorta un cuadrado cuya posición
+     * la dan `ox` y `oy` (-1..1); si es verdadero se muestra la imagen entera sobre su propio fondo desenfocado.
+     */
+    fun setCustomBitmap(ids: List<Long>, src: Bitmap, fit: Boolean, ox: Float, oy: Float): Boolean {
+        return try {
+            val size = 640
+            val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val c = Canvas(out)
+            val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            val w = src.width
+            val h = src.height
+            val side = minOf(w, h)
+            if (fit) {
+                val x0 = (w - side) / 2
+                val y0 = (h - side) / 2
+                val tiny = Bitmap.createScaledBitmap(Bitmap.createBitmap(src, x0, y0, side, side), 24, 24, true)
+                c.drawBitmap(tiny, null, android.graphics.Rect(0, 0, size, size), p)
+                c.drawColor(Color.argb(90, 0, 0, 0))
+                val sc = minOf(size.toFloat() / w, size.toFloat() / h)
+                val dw = (w * sc).toInt()
+                val dh = (h * sc).toInt()
+                val l = (size - dw) / 2
+                val t = (size - dh) / 2
+                c.drawBitmap(src, null, android.graphics.Rect(l, t, l + dw, t + dh), p)
+            } else {
+                val x = ((w - side) * (ox.coerceIn(-1f, 1f) + 1f) / 2f).toInt()
+                val y = ((h - side) * (oy.coerceIn(-1f, 1f) + 1f) / 2f).toInt()
+                c.drawBitmap(src, android.graphics.Rect(x, y, x + side, y + side), android.graphics.Rect(0, 0, size, size), p)
+            }
+            val name = "c${System.currentTimeMillis()}.jpg"
+            FileOutputStream(File(customDir, name)).use { out.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            val old = ids.mapNotNull { custom[it] }.toSet()
+            ids.forEach { custom[it] = name }
+            old.forEach { deleteIfUnused(it) }
+            saveIndex()
+            refreshAfterCustomChange()
+            true
+        } catch (_: Throwable) { false }
+    }
+
     fun removeCustom(ids: List<Long>) {
         val old = ids.mapNotNull { custom.remove(it) }.toSet()
         old.forEach { deleteIfUnused(it) }

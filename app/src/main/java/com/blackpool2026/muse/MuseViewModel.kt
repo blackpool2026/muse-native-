@@ -13,6 +13,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.blackpool2026.muse.data.AlbumInfo
 import com.blackpool2026.muse.data.ArtistInfo
+import com.blackpool2026.muse.data.CoverSearch
 import com.blackpool2026.muse.data.Covers
 import com.blackpool2026.muse.data.FolderInfo
 import com.blackpool2026.muse.data.Library
@@ -234,53 +235,119 @@ class MuseViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- portadas personalizadas ----------
-    /** Canciones a las que se aplicará la imagen que el usuario elija; la pantalla principal abre el selector. */
+    /** Canciones a las que se aplicará la imagen que el usuario elija. */
     var coverTargets by mutableStateOf<List<Long>?>(null); private set
 
-    /** Paso del cambio de portada: 0 = elegir origen, 1 = galería, 2 = buscar en internet. */
+    /** Paso del cambio de portada: 0 = elegir origen, 1 = galería, 2 = buscar, 3 = navegador web. */
     var coverStep by mutableStateOf(0); private set
-    /** Texto de búsqueda inicial para la portada (título + artista, o álbum si son varias). */
+    /** Título (o álbum) con el que empieza la búsqueda, y su artista. */
     var coverQuery by mutableStateOf(""); private set
+    var coverArtist by mutableStateOf(""); private set
+    var coverWebQuery by mutableStateOf(""); private set
+    /** Imagen ya obtenida, esperando que el usuario la recorte o ajuste. */
+    var coverStaged by mutableStateOf<Bitmap?>(null); private set
+    var coverBusy by mutableStateOf(false); private set
+    private var coverBack = 2
 
     fun requestCover(list: List<Song>) {
         if (list.isEmpty()) return
         coverTargets = list.map { it.id }
-        coverStep = 0
+        coverStep = 0; coverStaged = null; coverBusy = false
         val f = list.first()
-        coverQuery = if (list.size > 1 && list.all { it.album == f.album } && f.album.isNotBlank())
-            com.blackpool2026.muse.data.CoverSearch.cleanQuery(f.album, f.artist)
-        else com.blackpool2026.muse.data.CoverSearch.cleanQuery(f.title, f.artist)
+        val sameAlbum = list.size > 1 && list.all { it.album == f.album } && f.album.isNotBlank()
+        coverQuery = if (sameAlbum) f.album else f.title
+        coverArtist = f.artist
     }
 
     fun coverFromGallery() { if (coverTargets != null) coverStep = 1 }
     fun coverFromWeb() { if (coverTargets != null) coverStep = 2 }
+    fun coverBrowser(query: String) { if (coverTargets != null) { coverWebQuery = query; coverStep = 3 } }
 
-    fun cancelCover() { coverTargets = null; coverStep = 0 }
+    fun cancelCover() { coverTargets = null; coverStep = 0; coverStaged = null; coverBusy = false }
 
-    /** Descarga la imagen de `url` y la pone como portada de las canciones elegidas. */
-    fun applyCoverUrl(url: String, onFail: () -> Unit = {}) {
-        val ids = coverTargets ?: return
+    /** Cierra la vista previa y vuelve a la pantalla de donde vino la imagen. */
+    fun cancelPreview() { coverStaged = null; coverStep = coverBack }
+
+    private suspend fun stage(bytes: ByteArray, back: Int): Boolean {
+        val bmp = withContext(Dispatchers.IO) { try { Covers.decodeBytes(bytes, 1280) } catch (_: Throwable) { null } }
+            ?: return false
+        coverBack = back
+        coverStaged = bmp
+        return true
+    }
+
+    /** Descarga una imagen (enlace directo, enlace de página, "data:") y abre la vista previa. */
+    fun stageFromUrl(url: String, alt: String? = null, back: Int = coverStep) {
+        if (coverTargets == null || coverBusy) return
+        coverBusy = true
         viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                val b = com.blackpool2026.muse.data.CoverSearch.download(url)
-                b != null && Covers.setCustomBytes(ids, b)
+            val bytes = withContext(Dispatchers.IO) {
+                CoverSearch.fetchImage(url) ?: alt?.let { CoverSearch.fetchImage(it) }
             }
-            if (ok) {
-                coverTargets = null; coverStep = 0
-                Covers.notifyChanged(); widgetRefresh()
-                toast(if (ids.size == 1) "Portada cambiada" else "Portada aplicada a ${ids.size} canciones")
-            } else { onFail(); toast("No se pudo descargar esa imagen") }
+            val ok = bytes != null && stage(bytes, back)
+            coverBusy = false
+            if (!ok) toast("No se pudo obtener esa imagen. Prueba con otra o usa Copiar imagen.")
         }
     }
 
-    fun applyCover(uri: Uri) {
-        val ids = coverTargets ?: return
-        coverTargets = null; coverStep = 0
+    /** Usa lo que haya en el portapapeles: una imagen copiada o un enlace. */
+    fun stageFromClipboard() {
+        if (coverTargets == null || coverBusy) return
+        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val item = try { cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0) } catch (_: Throwable) { null }
+        if (item == null) { toast("No hay nada copiado todavía"); return }
+        val uri = item.uri
+        val txt = try { item.coerceToText(ctx)?.toString()?.trim().orEmpty() } catch (_: Throwable) { "" }
+        if (uri == null && !(txt.startsWith("http") || txt.startsWith("data:image"))) {
+            toast("Copia una imagen o el enlace de una imagen"); return
+        }
+        coverBusy = true
+        val back = coverStep
         viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) { Covers.setCustom(ctx, ids, uri) }
-            Covers.notifyChanged()
-            if (ok) { widgetRefresh(); toast(if (ids.size == 1) "Portada cambiada" else "Portada aplicada a ${ids.size} canciones") }
-            else toast("No se pudo usar esa imagen")
+            var ok = false
+            if (uri != null && uri.scheme != "http" && uri.scheme != "https") {
+                val b = withContext(Dispatchers.IO) {
+                    try { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } } catch (_: Throwable) { null }
+                }
+                if (b != null) ok = stage(b, back)
+            }
+            if (!ok && txt.isNotEmpty()) {
+                val b = withContext(Dispatchers.IO) { CoverSearch.fetchImage(txt) }
+                if (b != null) ok = stage(b, back)
+            }
+            coverBusy = false
+            if (!ok) toast("No se pudo leer esa imagen. Prueba con \"Copiar imagen\" o el navegador de Muse.")
+        }
+    }
+
+    /** Imagen elegida en la galería: abre la vista previa. */
+    fun applyCover(uri: Uri) {
+        if (coverTargets == null) return
+        coverBusy = true
+        viewModelScope.launch {
+            val bytes = withContext(Dispatchers.IO) {
+                try { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } } catch (_: Throwable) { null }
+            }
+            val ok = bytes != null && stage(bytes, 0)
+            coverBusy = false
+            if (!ok) { toast("No se pudo usar esa imagen"); cancelCover() }
+        }
+    }
+
+    /** Guarda la imagen de la vista previa como portada. */
+    fun confirmCover(fit: Boolean, ox: Float, oy: Float) {
+        val ids = coverTargets ?: return
+        val bmp = coverStaged ?: return
+        if (coverBusy) return
+        coverBusy = true
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) { Covers.setCustomBitmap(ids, bmp, fit, ox, oy) }
+            coverBusy = false
+            if (ok) {
+                coverTargets = null; coverStep = 0; coverStaged = null
+                Covers.notifyChanged(); widgetRefresh()
+                toast(if (ids.size == 1) "Portada cambiada" else "Portada aplicada a ${ids.size} canciones")
+            } else toast("No se pudo guardar la portada")
         }
     }
 

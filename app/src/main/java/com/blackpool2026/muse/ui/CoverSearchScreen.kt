@@ -1,9 +1,5 @@
 package com.blackpool2026.muse.ui
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -11,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,15 +34,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -54,16 +50,7 @@ import com.blackpool2026.muse.data.CoverResult
 import com.blackpool2026.muse.data.CoverSearch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.net.URLEncoder
-
-private const val PAGE = 8
-
-private fun openUrl(ctx: Context, url: String) {
-    try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-    catch (_: Throwable) { Toast.makeText(ctx, "No se pudo abrir el navegador", Toast.LENGTH_SHORT).show() }
-}
 
 /** Primer paso: de dónde sacar la portada. */
 @Composable
@@ -80,38 +67,59 @@ fun CoverChooser(vm: MuseViewModel) {
     }
 }
 
+/** Capa oscura con ruedita mientras se descarga o guarda algo. */
+@Composable
+fun BusyOverlay() {
+    val t = LocalMuse.current
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            CircularProgressIndicator(color = t.accent, strokeWidth = 3.dp, modifier = Modifier.size(36.dp))
+            Spacer(Modifier.height(12.dp))
+            MText("Un momento…", 14, color = Color.White)
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CoverSearchScreen(vm: MuseViewModel) {
     val t = LocalMuse.current
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboardManager.current
     BackHandler { vm.cancelCover() }
 
     var query by remember { mutableStateOf(vm.coverQuery) }
+    var useArtist by remember { mutableStateOf(true) }
     var results by remember { mutableStateOf<List<CoverResult>>(emptyList()) }
-    var shown by remember { mutableIntStateOf(PAGE) }
+    var usedQueries by remember { mutableStateOf<List<String>>(emptyList()) }
+    var failed by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var filter by remember { mutableStateOf("Todas") }
     // 0 cargando, 1 listo, 2 sin conexión, 3 error de red, 4 sin resultados
     var state by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf<CoverResult?>(null) }
-    var busy by remember { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
     val listState = rememberLazyListState()
 
     LaunchedEffect(tick) {
-        state = 0; selected = null; shown = PAGE
+        state = 0; selected = null; filter = "Todas"; failed = emptySet()
         if (!CoverSearch.isOnline(ctx)) { state = 2; return@LaunchedEffect }
         try {
-            results = withContext(Dispatchers.IO) { CoverSearch.search(query) }
+            val art = if (useArtist) vm.coverArtist else ""
+            val o = withContext(Dispatchers.IO) { CoverSearch.search(query, art) }
+            usedQueries = o.queries
+            results = o.results
             state = if (results.isEmpty()) 4 else 1
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) { state = 3 }
     }
 
-    val google = "https://www.google.com/search?tbm=isch&q=" + URLEncoder.encode(query + " portada", "UTF-8")
-    val pinterest = "https://www.pinterest.com/search/pins/?q=" + URLEncoder.encode(query + " cover", "UTF-8")
+    val visible = results.filter { it.thumbUrl !in failed }
+    val groups = listOf("Anime y manga", "Cine y series", "Videojuegos", "Música", "Imágenes").filter { g -> visible.any { it.group == g } }
+    val shown = if (filter == "Todas") visible else visible.filter { it.group == filter }
 
     Box(
         Modifier.fillMaxSize().background(t.bar.copy(alpha = 1f))
@@ -121,10 +129,30 @@ fun CoverSearchScreen(vm: MuseViewModel) {
             TopBar("Buscar portada", { vm.cancelCover() })
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SearchField(query, { query = it }, "Título o artista", Modifier.weight(1f))
+                    SearchField(query, { query = it; useArtist = false }, "Título, personaje, juego, película…", Modifier.weight(1f))
                     IconBtn(I.Search, { tick++ }, t.accent)
                 }
-                Spacer(Modifier.height(16.dp))
+                if (usedQueries.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    MText(
+                        "Buscando: " + usedQueries.joinToString(" · "), 12, color = t.textDim,
+                        modifier = Modifier.padding(horizontal = 16.dp), maxLines = 2
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+
+                if (state == 1 && groups.size > 1) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Pill("Todas (${visible.size})", filter == "Todas") { filter = "Todas" }
+                        groups.forEach { g ->
+                            Pill("$g (${visible.count { it.group == g }})", filter == g) { filter = g }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
 
                 Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
                     when (state) {
@@ -133,57 +161,44 @@ fun CoverSearchScreen(vm: MuseViewModel) {
                             Spacer(Modifier.height(12.dp))
                             MText("Buscando portadas…", 14, color = t.textDim)
                         }
-                        1 -> {
-                            val n = minOf(shown, results.size)
-                            val hasMore = n < results.size
-                            LazyRow(
-                                state = listState,
-                                flingBehavior = rememberSnapFlingBehavior(listState),
-                                contentPadding = PaddingValues(horizontal = 32.dp),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                modifier = Modifier.fillMaxSize()
-                            ) {
-                                items(results.take(n)) { r ->
-                                    val sel = selected?.fullUrl == r.fullUrl
-                                    Column(Modifier.width(240.dp)) {
-                                        Box(
-                                            Modifier.size(240.dp).clip(RoundedCornerShape(16.dp))
-                                                .border(if (sel) 3.dp else 1.dp, if (sel) t.accent else t.stroke, RoundedCornerShape(16.dp))
-                                                .clickable { selected = r }
-                                        ) {
-                                            RemoteThumb(r.thumbUrl, Modifier.fillMaxSize())
-                                            if (sel) Box(
-                                                Modifier.align(Alignment.TopEnd).padding(8.dp).size(28.dp)
-                                                    .clip(RoundedCornerShape(50)).background(t.accent),
-                                                contentAlignment = Alignment.Center
-                                            ) { Ic(I.Check, t.onAccent, 18.dp) }
-                                        }
-                                        Spacer(Modifier.height(6.dp))
-                                        MText(r.label, 12, color = t.textDim, maxLines = 1)
-                                        MText(r.source, 11, color = t.textDim, maxLines = 1)
-                                    }
-                                }
-                                item {
+                        1 -> LazyRow(
+                            state = listState,
+                            flingBehavior = rememberSnapFlingBehavior(listState),
+                            contentPadding = PaddingValues(horizontal = 32.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(shown, key = { it.fullUrl }) { r ->
+                                val sel = selected?.fullUrl == r.fullUrl
+                                Column(Modifier.width(240.dp)) {
                                     Box(
-                                        Modifier.width(240.dp).size(240.dp).clip(RoundedCornerShape(16.dp))
-                                            .background(t.card).border(1.dp, t.stroke, RoundedCornerShape(16.dp))
-                                            .clickable {
-                                                if (hasMore) {
-                                                    val old = n
-                                                    shown += PAGE
-                                                    scope.launch { listState.animateScrollToItem(old) }
-                                                } else openUrl(ctx, google)
-                                            },
-                                        contentAlignment = Alignment.Center
+                                        Modifier.size(240.dp).clip(RoundedCornerShape(16.dp))
+                                            .border(if (sel) 3.dp else 1.dp, if (sel) t.accent else t.stroke, RoundedCornerShape(16.dp))
+                                            .clickable { selected = r }
                                     ) {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp)) {
-                                            Ic(if (hasMore) I.Down else I.Search, t.accent, 40.dp)
-                                            Spacer(Modifier.height(10.dp))
-                                            MText(
-                                                if (hasMore) "Buscar más resultados" else "Buscar en Google Imágenes",
-                                                15, FontWeight.SemiBold, maxLines = 2
-                                            )
-                                        }
+                                        RemoteThumb(r.thumbUrl, Modifier.fillMaxSize()) { failed = failed + r.thumbUrl }
+                                        if (sel) Box(
+                                            Modifier.align(Alignment.TopEnd).padding(8.dp).size(28.dp)
+                                                .clip(RoundedCornerShape(50)).background(t.accent),
+                                            contentAlignment = Alignment.Center
+                                        ) { Ic(I.Check, t.onAccent, 18.dp) }
+                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                    MText(r.label, 12, color = t.textDim, maxLines = 1)
+                                    MText(r.source, 11, color = t.textDim, maxLines = 1)
+                                }
+                            }
+                            item {
+                                Box(
+                                    Modifier.size(240.dp).clip(RoundedCornerShape(16.dp))
+                                        .background(t.card).border(1.dp, t.stroke, RoundedCornerShape(16.dp))
+                                        .clickable { vm.coverBrowser(CoverSearch.primaryQuery(query, if (useArtist) vm.coverArtist else "")) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp)) {
+                                        Ic(I.Search, t.accent, 40.dp)
+                                        Spacer(Modifier.height(10.dp))
+                                        MText("Buscar más en Google o Bing", 15, FontWeight.SemiBold, maxLines = 2)
                                     }
                                 }
                             }
@@ -195,7 +210,7 @@ fun CoverSearchScreen(vm: MuseViewModel) {
                                 when (state) {
                                     2 -> "Sin conexión a internet. Conéctate y vuelve a intentarlo."
                                     3 -> "No se pudo conectar con los buscadores. Revisa tu conexión."
-                                    else -> "No encontré portadas con ese texto. Prueba con menos palabras o usa Google o Pinterest abajo."
+                                    else -> "No encontré portadas con ese texto. Prueba otras palabras o usa el buscador web de abajo."
                                 }, 14, color = t.textDim, maxLines = 4
                             )
                             Spacer(Modifier.height(14.dp))
@@ -209,36 +224,37 @@ fun CoverSearchScreen(vm: MuseViewModel) {
                     val s = selected
                     if (s != null) {
                         ActionButton(
-                            if (busy) "Descargando…" else "Usar como portada", I.Check,
-                            { if (!busy) { busy = true; vm.applyCoverUrl(s.fullUrl) { busy = false } } },
+                            "Revisar y usar", I.Check,
+                            { vm.stageFromUrl(s.fullUrl, s.thumbUrl, 2) },
                             modifier = Modifier.fillMaxWidth()
                         )
                     } else if (state == 1) {
-                        MText("Desliza y toca la imagen que más te guste.", 13, color = t.textDim, maxLines = 2)
+                        MText("${shown.size} resultados. Desliza y toca la imagen que más te guste.", 13, color = t.textDim, maxLines = 2)
                     }
 
                     Spacer(Modifier.height(22.dp))
                     MText("¿No aparece la que buscas?", 14, FontWeight.SemiBold)
                     Spacer(Modifier.height(4.dp))
                     MText(
-                        "Busca en Google o Pinterest, mantén pulsada la imagen y elige \"Copiar dirección de la imagen\". " +
-                            "Vuelve aquí y toca \"Pegar enlace\".", 12, color = t.textDim, maxLines = 5
+                        "Abre el buscador web dentro de Muse: toca una imagen para verla en grande y mantenla pulsada para usarla.",
+                        12, color = t.textDim, maxLines = 4
                     )
                     Spacer(Modifier.height(10.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ActionButton("Google", I.Search, { openUrl(ctx, google) }, false, Modifier.weight(1f))
-                        ActionButton("Pinterest", I.Search, { openUrl(ctx, pinterest) }, false, Modifier.weight(1f))
-                    }
+                    ActionButton(
+                        "Buscar en Google o Bing", I.Search,
+                        { vm.coverBrowser(CoverSearch.primaryQuery(query, if (useArtist) vm.coverArtist else "")) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ActionButton("Pegar enlace", I.Add, {
-                            val link = clipboard.getText()?.text?.trim().orEmpty()
-                            if (link.startsWith("http://") || link.startsWith("https://")) {
-                                if (!busy) { busy = true; vm.applyCoverUrl(link) { busy = false } }
-                            } else Toast.makeText(ctx, "Primero copia la dirección de una imagen", Toast.LENGTH_LONG).show()
-                        }, true, Modifier.weight(1f))
+                        ActionButton("Pegar imagen", I.Add, { vm.stageFromClipboard() }, false, Modifier.weight(1f))
                         ActionButton("Galería", I.Image, { vm.coverFromGallery() }, false, Modifier.weight(1f))
                     }
+                    Spacer(Modifier.height(6.dp))
+                    MText(
+                        "\"Pegar imagen\" acepta una imagen copiada o el enlace de una imagen o de una página.",
+                        12, color = t.textDim, maxLines = 3
+                    )
                     Spacer(Modifier.height(24.dp))
                 }
             }
@@ -247,18 +263,16 @@ fun CoverSearchScreen(vm: MuseViewModel) {
 }
 
 @Composable
-private fun RemoteThumb(url: String, modifier: Modifier) {
+private fun RemoteThumb(url: String, modifier: Modifier, onFail: () -> Unit) {
     val t = LocalMuse.current
     var bmp by remember(url) { mutableStateOf<ImageBitmap?>(null) }
-    var failed by remember(url) { mutableStateOf(false) }
     LaunchedEffect(url) {
         val b = withContext(Dispatchers.IO) { CoverSearch.thumb(url) }
-        if (b != null) bmp = b.asImageBitmap() else failed = true
+        if (b != null) bmp = b.asImageBitmap() else onFail()
     }
     Box(modifier.background(t.card), contentAlignment = Alignment.Center) {
         val b = bmp
         if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else if (failed) Ic(I.Image, t.textDim, 32.dp)
         else CircularProgressIndicator(color = t.accent, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
     }
 }

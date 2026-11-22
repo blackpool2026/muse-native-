@@ -177,8 +177,16 @@ fun MainContent(vm: MuseViewModel) {
         ) { PlayerScreen(vm, ui) }
         val ids = vm.pickerIds
         if (ids != null) PlaylistPicker(vm, ids)
-        if (vm.coverTargets != null && vm.coverStep == 0) CoverChooser(vm)
-        if (vm.coverTargets != null && vm.coverStep == 2) CoverSearchScreen(vm)
+        if (vm.coverTargets != null) {
+            if (vm.coverStaged != null) CoverPreview(vm)
+            else when (vm.coverStep) {
+                0 -> CoverChooser(vm)
+                2 -> CoverSearchScreen(vm)
+                3 -> CoverWebScreen(vm)
+                else -> {}
+            }
+            if (vm.coverBusy) BusyOverlay()
+        }
         vm.pendingTutorial?.let { TutorialDialog(vm, it) }
     }
 }
