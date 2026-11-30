@@ -16,6 +16,8 @@ import com.blackpool2026.muse.data.ArtistInfo
 import com.blackpool2026.muse.data.CoverSearch
 import com.blackpool2026.muse.data.Covers
 import com.blackpool2026.muse.data.FolderInfo
+import com.blackpool2026.muse.data.Id3
+import com.blackpool2026.muse.data.TagWriter
 import com.blackpool2026.muse.data.Library
 import com.blackpool2026.muse.data.Playlist
 import com.blackpool2026.muse.data.Settings
@@ -25,7 +27,9 @@ import com.blackpool2026.muse.data.UNKNOWN_ARTIST
 import com.blackpool2026.muse.data.norm
 import com.blackpool2026.muse.player.AudioFx
 import com.blackpool2026.muse.player.PlayerConnection
+import com.blackpool2026.muse.player.PlayerUi
 import com.blackpool2026.muse.widget.MuseWidget
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -347,7 +351,127 @@ class MuseViewModel(app: Application) : AndroidViewModel(app) {
                 coverTargets = null; coverStep = 0; coverStaged = null
                 Covers.notifyChanged(); widgetRefresh()
                 toast(if (ids.size == 1) "Portada cambiada" else "Portada aplicada a ${ids.size} canciones")
+                if (coverEmbed) embedCovers(ids)
             } else toast("No se pudo guardar la portada")
+        }
+    }
+
+    // ---------- guardar dentro de los archivos (MP3) ----------
+    class TagProgress(val done: Int, val total: Int, val failed: Int)
+
+    var tagProgress by mutableStateOf<TagProgress?>(null); private set
+    var permissionRequest by mutableStateOf<android.app.PendingIntent?>(null); private set
+    var tagEditSongs by mutableStateOf<List<Song>?>(null); private set
+    /** Guardar también la portada dentro del MP3 al cambiarla. */
+    var coverEmbed by mutableStateOf(true)
+    private var permWaiter: CompletableDeferred<Boolean>? = null
+    private var tagJob: Job? = null
+    private var tagCancel = false
+
+    private fun toastLong(msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+
+    fun editInfo(list: List<Song>) { if (list.isNotEmpty()) tagEditSongs = list }
+    fun closeEditor() { tagEditSongs = null }
+    fun cancelTagWrite() { tagCancel = true }
+
+    fun permissionResult(ok: Boolean) {
+        permissionRequest = null
+        permWaiter?.complete(ok)
+        permWaiter = null
+    }
+
+    /** Android 11+ pide al usuario permiso para modificar estos archivos de audio. */
+    private suspend fun askWrite(uris: List<Uri>): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 30) return true
+        return try {
+            val d = CompletableDeferred<Boolean>()
+            permWaiter = d
+            permissionRequest = android.provider.MediaStore.createWriteRequest(ctx.contentResolver, uris)
+            d.await()
+        } catch (_: Throwable) {
+            permissionRequest = null
+            false
+        }
+    }
+
+    private fun rescanPaths(paths: List<String>) {
+        val left = java.util.concurrent.atomic.AtomicInteger(paths.size)
+        android.media.MediaScannerConnection.scanFile(ctx, paths.toTypedArray(), null) { _, _ ->
+            if (left.decrementAndGet() == 0) viewModelScope.launch { scan(false) }
+        }
+    }
+
+    /** Escribe cambios en las etiquetas de varios MP3, con progreso y copia de seguridad temporal por archivo. */
+    fun writeTags(items: List<Pair<Song, Id3.Edit>>) {
+        if (tagJob?.isActive == true) { toast("Ya hay un guardado en curso"); return }
+        val mp3 = items.filter { TagWriter.isMp3(it.first) }
+        val skipped = items.size - mp3.size
+        if (mp3.isEmpty()) { toastLong("Solo se pueden modificar archivos MP3"); return }
+        tagCancel = false
+        tagJob = viewModelScope.launch {
+            var done = 0
+            var failed = 0
+            var lastErr = ""
+            val okPaths = ArrayList<String>()
+            tagProgress = TagProgress(0, mp3.size, 0)
+            loop@ for (chunk in mp3.chunked(100)) {
+                if (!askWrite(chunk.map { it.first.uri })) {
+                    lastErr = "no diste permiso para modificar los archivos"
+                    failed = mp3.size - done
+                    break@loop
+                }
+                for ((song, edit) in chunk) {
+                    if (tagCancel) { failed += mp3.size - done - failed; lastErr = "cancelado"; break@loop }
+                    val err = withContext(Dispatchers.IO) { TagWriter.apply(ctx, song.uri, edit) }
+                    if (err == null) { done++; okPaths.add(song.path) } else { failed++; lastErr = err }
+                    tagProgress = TagProgress(done + failed, mp3.size, failed)
+                }
+            }
+            tagProgress = null
+            if (okPaths.isNotEmpty()) rescanPaths(okPaths)
+            val sb = StringBuilder()
+            sb.append(if (done == 1) "1 archivo guardado" else "$done archivos guardados")
+            if (failed > 0) sb.append(". $failed sin guardar: $lastErr")
+            if (skipped > 0) sb.append(". $skipped no son MP3")
+            toastLong(sb.toString())
+        }
+    }
+
+    /** Guarda la portada propia de estas canciones dentro de sus archivos MP3. */
+    fun embedCovers(ids: List<Long>) {
+        val items = ids.mapNotNull { id ->
+            val s = Library.byId[id] ?: return@mapNotNull null
+            val b = Covers.customBytes(id) ?: return@mapNotNull null
+            s to Id3.Edit(cover = b)
+        }
+        if (items.isEmpty()) { toast("No hay portadas propias para guardar"); return }
+        writeTags(items)
+    }
+
+    fun embedAllCovers() = embedCovers(Covers.customIds())
+
+    // ---------- copia de seguridad ----------
+    fun exportBackup(uri: Uri) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                try {
+                    val json = Store.exportBackup { Library.byId[it]?.path }
+                    ctx.contentResolver.openOutputStream(uri, "wt")?.use { it.write(json.toByteArray(Charsets.UTF_8)) } != null
+                } catch (_: Throwable) { false }
+            }
+            toast(if (ok) "Copia de seguridad guardada" else "No se pudo guardar la copia")
+        }
+    }
+
+    fun importBackup(uri: Uri) {
+        viewModelScope.launch {
+            val text = withContext(Dispatchers.IO) {
+                try { ctx.contentResolver.openInputStream(uri)?.use { String(it.readBytes(), Charsets.UTF_8) } } catch (_: Throwable) { null }
+            }
+            val byPath = Library.all.associate { it.path to it.id }
+            val res = text?.let { Store.importBackup(it, { p -> byPath[p] }, File(custom).exists()) }
+            if (res == null) toast("Ese archivo no es una copia de Muse")
+            else { toastLong("Restaurado: $res"); rescanWithSettings(); applyFx() }
         }
     }
 
@@ -376,8 +500,40 @@ class MuseViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- reproducción ----------
-    fun play(list: List<Song>, index: Int) = conn.playQueue(list, index)
-    fun playShuffle(list: List<Song>) = conn.playShuffled(list)
+    fun play(list: List<Song>, index: Int) { Store.setSnapLabel(sourceLabel()); conn.playQueue(list, index) }
+    fun playShuffle(list: List<Song>) { Store.setSnapLabel(sourceLabel()); conn.playShuffled(list) }
+
+    /** Nombre de la lista o pantalla actual, para recordar qué se estaba escuchando. */
+    private fun sourceLabel(): String {
+        if (selection.isNotEmpty()) return "Selección"
+        return when (val r = route.lastOrNull()) {
+            is Route.Album -> albums.firstOrNull { it.key == r.key }?.name ?: "Álbum"
+            is Route.Artist -> r.name
+            is Route.Folder -> folders.firstOrNull { it.path == r.path }?.name ?: "Carpeta"
+            is Route.Playlist -> playlists.firstOrNull { it.id == r.id }?.name ?: "Lista"
+            is Route.Smart -> when (r.kind) {
+                "top" -> "Más escuchadas"; "recent" -> "Reproducidas recientemente"
+                "added" -> "Agregadas recientemente"; else -> "Favoritas"
+            }
+            else -> if (tab == 4) "Favoritas" else "Todas las canciones"
+        }
+    }
+
+    class ResumeInfo(val song: Song, val label: String, val count: Int)
+
+    /** Lo último que se estaba escuchando: de la cola actual o, si no hay, de la sesión guardada. */
+    fun resumeInfo(ui: PlayerUi): ResumeInfo? {
+        if (ui.queue.isNotEmpty() && ui.mediaId > 0) {
+            val s = Library.byId[ui.mediaId] ?: return null
+            return ResumeInfo(s, Store.snapLabel, ui.queue.size)
+        }
+        val snap = Store.loadSnap() ?: return null
+        val s = snap.ids.getOrNull(snap.index)?.let { Library.byId[it] } ?: return null
+        return ResumeInfo(s, Store.snapLabel, snap.ids.size)
+    }
+
+    /** Vuelve a reproducir lo último que se estaba escuchando. */
+    fun resume() = conn.toggle()
 
     // ---------- selección múltiple ----------
     fun toggleSelect(id: Long) { selection = if (selection.contains(id)) selection - id else selection + id }

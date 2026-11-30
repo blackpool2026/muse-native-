@@ -105,6 +105,11 @@ fun CoverPreview(vm: MuseViewModel) {
                     MText("La imagen ya es cuadrada.", 13, color = t.textDim)
                 }
                 Spacer(Modifier.height(18.dp))
+                SwitchRow(
+                    "Guardar también en el archivo de música",
+                    "Así la portada no se pierde al desinstalar. Solo funciona con MP3.", vm.coverEmbed
+                ) { vm.coverEmbed = it }
+                Spacer(Modifier.height(10.dp))
                 ActionButton("Guardar portada", I.Check, { vm.confirmCover(fit, ox, oy) }, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(24.dp))
             }

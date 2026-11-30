@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
@@ -147,6 +148,14 @@ fun MainContent(vm: MuseViewModel) {
         if (uri != null) vm.applyCover(uri) else vm.cancelCover()
     }
     LaunchedEffect(vm.coverStep) { if (vm.coverTargets != null && vm.coverStep == 1) coverPicker.launch("image/*") }
+    val writeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        vm.permissionResult(r.resultCode == android.app.Activity.RESULT_OK)
+    }
+    LaunchedEffect(vm.permissionRequest) {
+        vm.permissionRequest?.let {
+            try { writeLauncher.launch(IntentSenderRequest.Builder(it).build()) } catch (_: Throwable) { vm.permissionResult(false) }
+        }
+    }
     LaunchedEffect(vm.hasPerm, vm.allFolders.size, vm.settings.onboarded) {
         if (!vm.settings.onboarded && vm.allFolders.isNotEmpty() && vm.current == null) vm.push(Route.FolderPicker)
     }
@@ -187,6 +196,8 @@ fun MainContent(vm: MuseViewModel) {
             }
             if (vm.coverBusy) BusyOverlay()
         }
+        vm.tagEditSongs?.let { TagEditor(vm, it) }
+        vm.tagProgress?.let { TagProgressCard(vm, it) }
         vm.pendingTutorial?.let { TutorialDialog(vm, it) }
     }
 }

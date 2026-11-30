@@ -92,6 +92,7 @@ fun DetailScreen(vm: MuseViewModel, ui: PlayerUi, route: Route) {
                 IconBtn(I.More, { menuOpen = true })
                 DropdownMenu(menuOpen, { menuOpen = false }) {
                     MenuItem("Portada para todo el álbum") { menuOpen = false; vm.requestCover(list) }
+                    MenuItem("Editar información del álbum") { menuOpen = false; vm.editInfo(list) }
                     if (list.any { Covers.hasCustom(it.id) })
                         MenuItem("Quitar portadas propias") { menuOpen = false; vm.removeCover(list) }
                 }

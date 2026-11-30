@@ -107,6 +107,24 @@ fun SettingsMain(vm: MuseViewModel) {
         vm.update { it.copy(textMode = i) }; textDlg = false
     }
 
+    var embedDlg by remember { mutableStateOf(false) }
+    val coverCount = Covers.customIds().size
+    if (embedDlg) MuseDialog("Guardar portadas en los archivos", { embedDlg = false }, "Guardar", {
+        embedDlg = false; vm.embedAllCovers()
+    }) {
+        MText(
+            "Se guardarán tus $coverCount portadas propias dentro de los archivos MP3, para que no se pierdan al desinstalar. " +
+                "Android te pedirá permiso para modificarlos. Muse hace una copia temporal de cada archivo y restaura el original si algo falla.",
+            14, maxLines = 8
+        )
+    }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) vm.exportBackup(uri)
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importBackup(uri)
+    }
+
     Column(Modifier.fillMaxSize()) {
         TopBar("Ajustes", { vm.pop() })
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -132,6 +150,14 @@ fun SettingsMain(vm: MuseViewModel) {
                 }
             }
             item { ListRow(I.Info, "Optimización de batería", "Evita que Android detenga la música en segundo plano") { openBattery(ctx) } }
+            item { SectionTitle("Archivos y copia de seguridad") }
+            item {
+                ListRow(I.Image, "Guardar portadas en los archivos", "$coverCount portadas propias, dentro de los MP3") {
+                    if (coverCount == 0) vm.toast("Aún no tienes portadas propias") else embedDlg = true
+                }
+            }
+            item { ListRow(I.Share, "Exportar copia de seguridad", "Favoritas, listas, estadísticas y ajustes") { exportLauncher.launch("muse-copia.json") } }
+            item { ListRow(I.Add, "Importar copia de seguridad", "Restaura lo que guardaste antes de desinstalar") { importLauncher.launch(arrayOf("*/*")) } }
             item { SectionTitle("Información") }
             item { ListRow(I.Help, "Ayuda y tutoriales", "Aprende lo básico y repasa los consejos") { vm.push(Route.Help) } }
             item {

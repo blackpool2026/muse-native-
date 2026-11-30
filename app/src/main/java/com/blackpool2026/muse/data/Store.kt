@@ -176,13 +176,76 @@ object Store {
         bump()
     }
 
+    // ---------- copia de seguridad ----------
+    /** Favoritas, listas, estadísticas y ajustes en un JSON. Las canciones se guardan por ruta del archivo. */
+    fun exportBackup(pathOf: (Long) -> String?): String {
+        val o = JSONObject()
+        o.put("app", "muse").put("version", 1)
+        o.put("settings", settingsToJson(settings))
+        o.put("favorites", JSONArray(favorites.mapNotNull(pathOf)))
+        val pl = JSONArray()
+        playlists.forEach { p ->
+            pl.put(JSONObject().put("name", p.name).put("paths", JSONArray(p.ids.mapNotNull(pathOf))))
+        }
+        o.put("playlists", pl)
+        val pc = JSONObject()
+        plays.forEach { (id, n) -> pathOf(id)?.let { pc.put(it, n) } }
+        o.put("plays", pc)
+        return o.toString()
+    }
+
+    /** Restaura una copia. Suma a lo que ya hay. Devuelve un resumen, o null si el archivo no es una copia de Muse. */
+    fun importBackup(text: String, idOf: (String) -> Long?, imageThemeAvailable: Boolean): String? {
+        val o = try { JSONObject(text) } catch (_: Throwable) { return null }
+        if (o.optString("app") != "muse") return null
+        var favCount = 0
+        var listCount = 0
+        o.optJSONObject("settings")?.let { sj ->
+            var s = settingsFrom(sj)
+            if (s.themeId == "custom_image" && !imageThemeAvailable) s = s.copy(themeId = Settings().themeId)
+            settings = s
+            write("settings.json", settingsToJson(s).toString())
+        }
+        o.optJSONArray("favorites")?.let { a ->
+            val ids = (0 until a.length()).mapNotNull { idOf(a.getString(it)) }.toSet()
+            favCount = ids.size
+            setFavorites(favorites + ids)
+        }
+        o.optJSONArray("playlists")?.let { a ->
+            for (i in 0 until a.length()) {
+                val p = a.getJSONObject(i)
+                val name = p.optString("name")
+                if (name.isBlank() || playlists.any { it.name == name }) continue
+                val pa = p.optJSONArray("paths") ?: continue
+                createPlaylist(name, (0 until pa.length()).mapNotNull { idOf(pa.getString(it)) })
+                listCount++
+            }
+        }
+        o.optJSONObject("plays")?.let { pc ->
+            val add = HashMap<Long, Int>()
+            pc.keys().forEach { path -> idOf(path)?.let { add[it] = pc.optInt(path) } }
+            val merged = plays.toMutableMap()
+            add.forEach { (id, n) -> merged[id] = maxOf(merged[id] ?: 0, n) }
+            plays = merged
+            val po = JSONObject(); plays.forEach { (k, v) -> po.put(k.toString(), v) }
+            val lo = JSONObject(); lastPlayed.forEach { (k, v) -> lo.put(k.toString(), v) }
+            write("stats.json", JSONObject().put("plays", po).put("last", lo).toString())
+        }
+        bump()
+        return "$favCount favoritas, $listCount listas nuevas, ajustes y estadísticas"
+    }
+
     // ---------- sesión (cola) ----------
+    /** Nombre de la lista o pantalla desde donde se empezó a reproducir (para "Continuar escuchando"). */
+    @Volatile var snapLabel: String = ""; private set
+    fun setSnapLabel(l: String) { snapLabel = l }
+
     fun saveSnap(ids: List<Long>?, index: Int, pos: Long, shuffle: Boolean, repeat: Int) {
         if (ids != null) snapIds = ids
         if (snapIds.isEmpty()) return
         val o = JSONObject()
         o.put("ids", snapIds.joinToString(","))
-        o.put("index", index).put("pos", pos).put("shuffle", shuffle).put("repeat", repeat)
+        o.put("index", index).put("pos", pos).put("shuffle", shuffle).put("repeat", repeat).put("label", snapLabel)
         write("session.json", o.toString())
     }
 
@@ -192,6 +255,7 @@ object Store {
             val s = o.getString("ids")
             val ids = if (s.isBlank()) emptyList() else s.split(",").mapNotNull { it.toLongOrNull() }
             snapIds = ids
+            if (snapLabel.isEmpty()) snapLabel = o.optString("label", "")
             Snap(ids, o.getInt("index"), o.getLong("pos"), o.getBoolean("shuffle"), o.getInt("repeat"))
         }
     } catch (_: Throwable) { null }

@@ -65,6 +65,12 @@ object Covers {
 
     private fun customFile(id: Long): File? = custom[id]?.let { File(customDir, it).takeIf { f -> f.exists() } }
 
+    /** Bytes JPEG de la portada propia de una canción (para guardarla dentro del MP3). */
+    fun customBytes(id: Long): ByteArray? = try { customFile(id)?.readBytes() } catch (_: Throwable) { null }
+
+    /** Canciones que tienen portada propia. */
+    fun customIds(): List<Long> = custom.keys.toList()
+
     private fun saveIndex() {
         try {
             val o = JSONObject()

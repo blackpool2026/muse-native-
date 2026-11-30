@@ -88,6 +88,7 @@ fun PlayerScreen(vm: MuseViewModel, ui: PlayerUi) {
                         MenuItem("Información") { menuOpen = false; showInfo = true }
                         if (song != null) {
                             MenuItem("Cambiar portada") { menuOpen = false; vm.requestCover(listOf(song)) }
+                            MenuItem("Editar información") { menuOpen = false; vm.playerOpen = false; vm.editInfo(listOf(song)) }
                             if (Covers.hasCustom(song.id)) MenuItem("Quitar portada propia") { menuOpen = false; vm.removeCover(listOf(song)) }
                             MenuItem("Ir al álbum") { menuOpen = false; vm.playerOpen = false; vm.push(Route.Album(song.albumKey)) }
                             MenuItem("Ir al artista") { menuOpen = false; vm.playerOpen = false; vm.push(Route.Artist(song.artist)) }

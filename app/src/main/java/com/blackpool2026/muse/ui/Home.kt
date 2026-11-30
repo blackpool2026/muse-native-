@@ -1,5 +1,6 @@
 package com.blackpool2026.muse.ui
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -81,6 +82,7 @@ fun HomeScreen(vm: MuseViewModel, ui: PlayerUi) {
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
             )
         }
+        if (vm.selection.isEmpty() && !vm.searchOpen && vm.songs.isNotEmpty()) ResumeCard(vm, ui)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (vm.tab) {
                 0 -> if (vm.songs.isEmpty()) LibraryEmpty(vm)
@@ -94,6 +96,36 @@ fun HomeScreen(vm: MuseViewModel, ui: PlayerUi) {
                 else -> if (favList.isEmpty()) EmptyState(I.Heart, "Sin favoritas", "Toca el corazón en el reproductor para marcar canciones.")
                 else SongListView(vm, ui, favList, header = { ActionRow(vm, favList) })
             }
+        }
+    }
+}
+
+/** Botón para volver a escuchar lo último: la canción y la lista que se estaban reproduciendo. */
+@Composable
+fun ResumeCard(vm: MuseViewModel, ui: PlayerUi) {
+    val t = LocalMuse.current
+    val info = remember(ui.mediaId, ui.queue.size, ui.playing, vm.songs.size) { vm.resumeInfo(ui) }
+    if (info == null || ui.playing) return
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(16.dp)).background(t.card).border(1.dp, t.stroke, RoundedCornerShape(16.dp))
+            .clickable { vm.resume() }.padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CoverImage(info.song, 54.dp, shape = RoundedCornerShape(12.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            MText("CONTINUAR ESCUCHANDO", 11, FontWeight.Bold, t.accent)
+            MText(info.song.title, 15, FontWeight.SemiBold, maxLines = 1)
+            MText(
+                (if (info.label.isNotBlank()) info.label else "Última lista") + " · " +
+                    (if (info.count == 1) "1 canción" else "${info.count} canciones"),
+                12, color = t.textDim, maxLines = 1
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.size(44.dp).clip(CircleShape).background(t.accent), contentAlignment = Alignment.Center) {
+            Ic(I.Play, t.onAccent, 22.dp)
         }
     }
 }
@@ -227,6 +259,7 @@ fun SongMenu(vm: MuseViewModel, song: Song, playlist: Playlist?, index: Int, cou
     MenuItem("Ir al álbum") { dismiss(); vm.push(Route.Album(song.albumKey)) }
     MenuItem("Ir al artista") { dismiss(); vm.push(Route.Artist(song.artist)) }
     MenuItem("Cambiar portada") { dismiss(); vm.requestCover(listOf(song)) }
+    MenuItem("Editar información") { dismiss(); vm.editInfo(listOf(song)) }
     if (Covers.hasCustom(song.id)) MenuItem("Quitar portada propia") { dismiss(); vm.removeCover(listOf(song)) }
     if (playlist != null) {
         MenuItem("Quitar de esta lista") { Store.removeFromPlaylist(playlist.id, song.id); dismiss() }
@@ -261,6 +294,7 @@ fun SelectionTop(vm: MuseViewModel, list: List<Song>) {
                     moreOpen = false; vm.conn.addToQueue(sel); vm.toast("Añadidas a la cola"); vm.clearSelection()
                 }
                 MenuItem("Poner portada a la selección") { moreOpen = false; vm.requestCover(sel); vm.clearSelection() }
+                MenuItem("Editar información de la selección") { moreOpen = false; vm.editInfo(sel); vm.clearSelection() }
                 if (sel.any { Covers.hasCustom(it.id) })
                     MenuItem("Quitar portadas propias") { moreOpen = false; vm.removeCover(sel); vm.clearSelection() }
             }
