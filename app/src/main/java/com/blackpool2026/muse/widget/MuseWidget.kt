@@ -58,35 +58,49 @@ class MuseWidget : AppWidgetProvider() {
         }
     }
 
+    /** Ejecuta la acción sobre el reproductor (el real o un MediaController). */
+    private fun act(c: Player, action: String) {
+        when (action) {
+            ACT_PREV -> if (c.currentPosition > 3000) c.seekTo(0) else c.seekToPreviousMediaItem()
+            ACT_NEXT -> c.seekToNextMediaItem()
+            ACT_SHUFFLE -> c.shuffleModeEnabled = !c.shuffleModeEnabled
+            ACT_REPEAT -> c.repeatMode = when (c.repeatMode) {
+                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                else -> Player.REPEAT_MODE_OFF
+            }
+            else -> {
+                if (c.mediaItemCount == 0) PlaybackService.instance?.playWhenReady()
+                else if (c.playWhenReady) c.pause()
+                else { c.prepare(); c.play() }
+            }
+        }
+    }
+
     private fun handle(ctx: Context, action: String) {
+        // Con el servicio ya vivo se usa su reproductor directamente: inmediato y sin enlazarse.
+        val svc = PlaybackService.instance
+        if (svc != null) {
+            try { act(svc.player, action) } catch (_: Throwable) {}
+            return
+        }
+        // Servicio apagado: hay que despertarlo. Un receptor NO puede enlazarse a un servicio con su
+        // propio contexto (lanza excepción), por eso se usa el contexto de la aplicación.
+        val app = ctx.applicationContext
         val pending = goAsync()
         try {
-            val token = SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))
-            val f = MediaController.Builder(ctx, token).buildAsync()
+            val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
+            val f = MediaController.Builder(app, token).buildAsync()
             f.addListener({
                 try {
                     val c = f.get()
-                    when (action) {
-                        ACT_PREV -> if (c.currentPosition > 3000) c.seekTo(0) else c.seekToPreviousMediaItem()
-                        ACT_NEXT -> c.seekToNextMediaItem()
-                        ACT_SHUFFLE -> c.shuffleModeEnabled = !c.shuffleModeEnabled
-                        ACT_REPEAT -> c.repeatMode = when (c.repeatMode) {
-                            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                            else -> Player.REPEAT_MODE_OFF
-                        }
-                        else -> {
-                            if (c.mediaItemCount == 0) PlaybackService.instance?.playWhenReady()
-                            else if (c.playWhenReady) c.pause()
-                            else { c.prepare(); c.play() }
-                        }
-                    }
+                    act(c, action)
                     Handler(Looper.getMainLooper()).postDelayed({
                         try { c.release() } catch (_: Throwable) {}
                         pending.finish()
-                    }, 1500)
+                    }, 2500)
                 } catch (_: Throwable) { pending.finish() }
-            }, ContextCompat.getMainExecutor(ctx))
+            }, ContextCompat.getMainExecutor(app))
         } catch (_: Throwable) { pending.finish() }
     }
 

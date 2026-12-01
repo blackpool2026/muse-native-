@@ -23,6 +23,9 @@ data class Settings(
     val includeAll: Boolean = false,
     val folders: Set<String>? = null,
     val boost: Int = 0,
+    /** Graves potentes y sonido envolvente, 0..100. */
+    val bass: Int = 0,
+    val surround: Int = 0,
     val skipSilence: Boolean = false,
     val speed: Float = 1f,
     val eqEnabled: Boolean = false,
@@ -268,7 +271,7 @@ object Store {
         put("sortKey", s.sortKey); put("sortAsc", s.sortAsc); put("grid", s.grid)
         put("minDurSec", s.minDurSec); put("includeAll", s.includeAll)
         if (s.folders != null) put("folders", JSONArray(s.folders.toList()))
-        put("boost", s.boost); put("skipSilence", s.skipSilence); put("speed", s.speed.toDouble())
+        put("boost", s.boost); put("bass", s.bass); put("surround", s.surround); put("skipSilence", s.skipSilence); put("speed", s.speed.toDouble())
         put("eqEnabled", s.eqEnabled); put("eqLevels", JSONArray(s.eqLevels))
         put("onboarded", s.onboarded)
         put("textMode", s.textMode)
@@ -293,6 +296,8 @@ object Store {
             includeAll = j.optBoolean("includeAll", d.includeAll),
             folders = j.optJSONArray("folders")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() },
             boost = j.optInt("boost", d.boost),
+            bass = j.optInt("bass", d.bass),
+            surround = j.optInt("surround", d.surround),
             skipSilence = j.optBoolean("skipSilence", d.skipSilence),
             speed = j.optDouble("speed", d.speed.toDouble()).toFloat(),
             eqEnabled = j.optBoolean("eqEnabled", d.eqEnabled),

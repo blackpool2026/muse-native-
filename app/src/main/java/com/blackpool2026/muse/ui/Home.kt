@@ -3,6 +3,8 @@ package com.blackpool2026.muse.ui
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -84,6 +86,7 @@ fun HomeScreen(vm: MuseViewModel, ui: PlayerUi) {
         }
         if (vm.selection.isEmpty() && !vm.searchOpen && vm.songs.isNotEmpty()) ResumeCard(vm, ui)
         if (vm.selection.isEmpty() && !vm.searchOpen && vm.songs.isNotEmpty()) BatteryHint()
+        if (vm.tab == 0 && vm.selection.isEmpty() && !vm.searchOpen && vm.songs.isNotEmpty()) QuickMixes(vm)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (vm.tab) {
                 0 -> if (vm.songs.isEmpty()) LibraryEmpty(vm)
@@ -163,6 +166,21 @@ fun BatteryHint() {
         Box(Modifier.clip(CircleShape).clickable {
             prefs.edit().putBoolean("battery_hint", true).apply(); hidden = true
         }.padding(8.dp)) { Ic(I.Close, t.textDim, 18.dp) }
+    }
+}
+
+/** Mezclas rápidas: un toque y suena una selección en aleatorio inteligente (sin repetir lo reciente). */
+@Composable
+fun QuickMixes(vm: MuseViewModel) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Pill("🔀 Mezcla inteligente", false) { vm.mix("smart") }
+        Pill("✨ Nunca escuchadas", false) { vm.mix("new") }
+        Pill("🕰 Redescubrir", false) { vm.mix("old") }
+        Pill("⚡ Cortas", false) { vm.mix("short") }
+        Pill("⭐ Favoritas", false) { vm.mix("fav") }
     }
 }
 

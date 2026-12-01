@@ -1,7 +1,11 @@
 package com.blackpool2026.muse.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +42,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +65,7 @@ fun PlayerScreen(vm: MuseViewModel, ui: PlayerUi) {
     val song = Library.byId[ui.mediaId]
     val pos by rememberPosition(vm, ui)
     val sleepEnd by PlaybackService.sleepEnd.collectAsState()
+    val sleepTrack by PlaybackService.sleepTrack.collectAsState()
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(0f) }
     var showQueue by remember { mutableStateOf(false) }
@@ -100,7 +108,27 @@ fun PlayerScreen(vm: MuseViewModel, ui: PlayerUi) {
             // portada
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
                 val s = maxWidth.coerceAtMost(maxHeight)
-                CoverImage(song, s, shape = RoundedCornerShape(24.dp))
+                // La portada "respira": se agranda al sonar y se encoge al pausar. Deslizarla cambia de canción.
+                val scale by animateFloatAsState(
+                    if (ui.playing) 1f else 0.88f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow), label = "cover"
+                )
+                var dragX by remember { mutableFloatStateOf(0f) }
+                CoverImage(
+                    song, s,
+                    modifier = Modifier
+                        .graphicsLayer { scaleX = scale; scaleY = scale; translationX = dragX * 0.5f }
+                        .shadow(22.dp, RoundedCornerShape(24.dp), ambientColor = t.accent, spotColor = t.accent)
+                        .pointerInput(Unit) {
+                            detectHorizontalDragGestures(
+                                onDragEnd = {
+                                    if (dragX > 140f) vm.conn.prev() else if (dragX < -140f) vm.conn.next()
+                                    dragX = 0f
+                                },
+                                onDragCancel = { dragX = 0f }
+                            ) { change, amount -> change.consume(); dragX += amount }
+                        },
+                    shape = RoundedCornerShape(24.dp)
+                )
             }
             // título
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -123,8 +151,13 @@ fun PlayerScreen(vm: MuseViewModel, ui: PlayerUi) {
                     thumbColor = t.accent, activeTrackColor = t.accent, inactiveTrackColor = t.stroke
                 )
             )
-            Row(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 MText(fmtTime(shownPos), 12, color = t.textDim)
+                Spacer(Modifier.weight(1f))
+                Box(Modifier.clip(RoundedCornerShape(50)).clickable { vm.conn.seekTo((pos - 10_000L).coerceAtLeast(0L)) }
+                    .padding(horizontal = 12.dp, vertical = 4.dp)) { MText("−10 s", 12, FontWeight.Medium, t.text) }
+                Box(Modifier.clip(RoundedCornerShape(50)).clickable { vm.conn.seekTo((pos + 10_000L).coerceAtMost(dur)) }
+                    .padding(horizontal = 12.dp, vertical = 4.dp)) { MText("+10 s", 12, FontWeight.Medium, t.text) }
                 Spacer(Modifier.weight(1f))
                 MText(fmtTime(ui.durationMs), 12, color = t.textDim)
             }
@@ -147,10 +180,13 @@ fun PlayerScreen(vm: MuseViewModel, ui: PlayerUi) {
             // extras
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 IconBtn(I.Queue, { showQueue = true })
-                IconBtn(I.Timer, { showSleep = true }, if (sleepEnd > 0) t.accent else t.text)
+                IconBtn(I.Timer, { showSleep = true }, if (sleepEnd > 0 || sleepTrack) t.accent else t.text)
                 IconBtn(I.Speed, { showSpeed = true }, if (ui.speed != 1f) t.accent else t.text)
                 IconBtn(I.Tune, { vm.playerOpen = false; vm.push(Route.Eq) })
                 IconBtn(I.Lists, { song?.let { vm.pickerIds = listOf(it.id) } })
+            }
+            if (sleepTrack) {
+                MText("Se detendrá al terminar esta canción", 12, color = t.accent, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
             }
             if (sleepEnd > 0) {
                 val min = ((sleepEnd - System.currentTimeMillis()) / 60000L).coerceAtLeast(0L) + 1
@@ -161,15 +197,19 @@ fun PlayerScreen(vm: MuseViewModel, ui: PlayerUi) {
 
         if (showQueue) QueuePanel(vm, ui) { showQueue = false }
         if (showSleep) {
-            val opts = listOf(0, 5, 10, 15, 30, 45, 60, 90)
+            val opts = listOf(0, -1, 5, 10, 15, 30, 45, 60, 90)
             ChoiceDialog(
                 "Temporizador de apagado",
-                opts.map { if (it == 0) "Desactivado" else "$it minutos" },
-                if (sleepEnd > 0) -1 else 0,
+                opts.map { if (it == 0) "Desactivado" else if (it == -1) "Al terminar esta canción" else "$it minutos" },
+                if (sleepEnd > 0 || sleepTrack) -1 else 0,
                 { showSleep = false }
             ) { i ->
                 PlaybackService.setSleep(opts[i]); showSleep = false
-                vm.toast(if (opts[i] == 0) "Temporizador desactivado" else "La música se detendrá en ${opts[i]} min")
+                vm.toast(
+                    if (opts[i] == 0) "Temporizador desactivado"
+                    else if (opts[i] == -1) "La música se detendrá al terminar esta canción"
+                    else "La música se detendrá en ${opts[i]} min"
+                )
             }
         }
         if (showSpeed) {

@@ -172,7 +172,7 @@ fun MainContent(vm: MuseViewModel) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (route == null) HomeScreen(vm, ui)
                 else when (route) {
-                    Route.Settings, Route.Themes, Route.Eq, Route.FolderPicker, Route.Help -> SettingsScreen(vm, route)
+                    Route.Settings, Route.Themes, Route.Eq, Route.FolderPicker, Route.Help, Route.Stats -> SettingsScreen(vm, route)
                     else -> DetailScreen(vm, ui, route)
                 }
             }

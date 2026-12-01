@@ -50,6 +50,7 @@ sealed class Route {
     data object Eq : Route()
     data object FolderPicker : Route()
     data object Help : Route()
+    data object Stats : Route()
 }
 
 class MuseViewModel(app: Application) : AndroidViewModel(app) {
@@ -517,6 +518,32 @@ class MuseViewModel(app: Application) : AndroidViewModel(app) {
             }
             else -> if (tab == 4) "Favoritas" else "Todas las canciones"
         }
+    }
+
+    /** Mezclas rápidas del inicio: reproducen en aleatorio inteligente un grupo de canciones. */
+    fun mix(kind: String) {
+        val now = System.currentTimeMillis()
+        val lp = Store.lastPlayed
+        val pl = Store.plays
+        val (label, list) = when (kind) {
+            "new" -> "Nunca escuchadas" to songs.filter { (pl[it.id] ?: 0) == 0 }
+            "old" -> "Redescubrir" to songs.filter { val t = lp[it.id]; t != null && now - t > 30L * 86_400_000L }
+            "short" -> "Canciones cortas" to songs.filter { it.durationMs in 1..200_000L }
+            "fav" -> "Favoritas" to songs.filter { favorites.contains(it.id) }
+            else -> "Mezcla inteligente" to songs
+        }
+        if (list.isEmpty()) {
+            toast(when (kind) {
+                "new" -> "Ya escuchaste todas tus canciones"
+                "old" -> "Aún no hay canciones olvidadas (más de 30 días sin sonar)"
+                "fav" -> "Aún no tienes favoritas"
+                else -> "No hay canciones para esta mezcla"
+            })
+            return
+        }
+        Store.setSnapLabel(label)
+        conn.playShuffled(list)
+        toast("$label · ${list.size} canciones")
     }
 
     class ResumeInfo(val song: Song, val label: String, val count: Int)

@@ -2,9 +2,12 @@ package com.blackpool2026.muse.player
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.Bundle
 import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
 import com.blackpool2026.muse.data.Song
 import com.google.common.util.concurrent.ListenableFuture
@@ -86,10 +89,25 @@ class PlayerConnection(private val ctx: Context) {
     fun playQueue(songs: List<Song>, start: Int, shuffle: Boolean = false) {
         val c = controller ?: return
         if (songs.isEmpty()) return
-        c.shuffleModeEnabled = shuffle
-        c.setMediaItems(songs.map { it.toMediaItem() }, start.coerceIn(0, songs.size - 1), 0L)
-        c.prepare()
-        c.play()
+        val st = start.coerceIn(0, songs.size - 1)
+        // El servicio arma la cola y, en aleatorio, calcula un orden que evita lo escuchado hace poco.
+        val args = Bundle().apply {
+            putLongArray("ids", LongArray(songs.size) { songs[it].id })
+            putInt("start", st)
+            putBoolean("shuffle", shuffle)
+        }
+        val fallback = {
+            c.shuffleModeEnabled = shuffle
+            c.setMediaItems(songs.map { it.toMediaItem() }, st, 0L)
+            c.prepare()
+            c.play()
+        }
+        try {
+            val f = c.sendCustomCommand(SessionCommand(PlaybackService.CMD_PLAY, Bundle.EMPTY), args)
+            f.addListener({
+                try { if (f.get().resultCode != SessionResult.RESULT_SUCCESS) fallback() } catch (_: Throwable) { fallback() }
+            }, ContextCompat.getMainExecutor(ctx))
+        } catch (_: Throwable) { fallback() }
     }
 
     fun playShuffled(songs: List<Song>) {

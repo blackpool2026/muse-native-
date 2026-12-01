@@ -64,6 +64,7 @@ fun SettingsScreen(vm: MuseViewModel, route: Route) {
         Route.Eq -> EqScreen(vm)
         Route.FolderPicker -> FolderPickerScreen(vm)
         Route.Help -> HelpScreen(vm)
+        Route.Stats -> StatsScreen(vm)
         else -> SettingsMain(vm)
     }
 }
@@ -159,6 +160,7 @@ fun SettingsMain(vm: MuseViewModel) {
             item { ListRow(I.Share, "Exportar copia de seguridad", "Favoritas, listas, estadísticas y ajustes") { exportLauncher.launch("muse-copia.json") } }
             item { ListRow(I.Add, "Importar copia de seguridad", "Restaura lo que guardaste antes de desinstalar") { importLauncher.launch(arrayOf("*/*")) } }
             item { SectionTitle("Información") }
+            item { ListRow(I.Speed, "Tu resumen", "Lo que más escuchas, horas de música y más") { vm.push(Route.Stats) } }
             item { ListRow(I.Help, "Ayuda y tutoriales", "Aprende lo básico y repasa los consejos") { vm.push(Route.Help) } }
             item {
                 val (n, bytes) = Covers.cacheInfo()
@@ -166,7 +168,7 @@ fun SettingsMain(vm: MuseViewModel) {
                     Covers.clearAll(); vm.toast("Caché limpiada")
                 }
             }
-            item { ListRow(I.Note, "Muse 2.0", "Reproductor nativo · com.blackpool2026.muse") {} }
+            item { ListRow(I.Note, "Muse 2.8", "Reproductor nativo · com.blackpool2026.muse") {} }
         }
     }
 }

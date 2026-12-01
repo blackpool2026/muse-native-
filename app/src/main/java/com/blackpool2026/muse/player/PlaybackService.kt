@@ -18,6 +18,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultShuffleOrder
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.session.CommandButton
@@ -29,6 +30,7 @@ import androidx.media3.session.SessionResult
 import com.blackpool2026.muse.MainActivity
 import com.blackpool2026.muse.R
 import com.blackpool2026.muse.data.Library
+import com.blackpool2026.muse.data.SmartShuffle
 import com.blackpool2026.muse.data.Store
 import com.blackpool2026.muse.widget.MuseWidget
 import com.google.common.collect.ImmutableList
@@ -44,14 +46,22 @@ class PlaybackService : MediaSessionService() {
         const val CMD_SHUFFLE = "muse.shuffle"
         const val CMD_FAV = "muse.fav"
         const val CMD_REPEAT = "muse.repeat"
+        /** Reproducir una lista completa: ids, start y shuffle (el orden aleatorio lo calcula el servicio). */
+        const val CMD_PLAY = "muse.play"
         private const val PREFS = "muse_service"
         const val CHANNEL = "muse_playback"
 
         /** Momento (epoch ms) en que se apaga la música; 0 = temporizador desactivado. */
         val sleepEnd = MutableStateFlow(0L)
 
+        /** true = se detendrá al terminar la canción actual. */
+        val sleepTrack = MutableStateFlow(false)
+
+        /** minutes: 0 = desactivar, -1 = al terminar la canción, >0 = en esos minutos. */
         fun setSleep(minutes: Int) {
             instance?.player?.volume = 1f
+            instance?.player?.pauseAtEndOfMediaItems = (minutes == -1)
+            sleepTrack.value = (minutes == -1)
             sleepEnd.value = if (minutes <= 0) 0L else System.currentTimeMillis() + minutes * 60_000L
         }
     }
@@ -65,6 +75,8 @@ class PlaybackService : MediaSessionService() {
     private var playAfterRestore = false
     /** El sistema reinició el servicio tras cerrarlo (sin que el usuario pausara): hay que seguir sonando. */
     private var autoResume = false
+    private var prevIndex = -1
+    private var fadeStep = 0
 
     private val tick = object : Runnable {
         override fun run() {
@@ -75,6 +87,15 @@ class PlaybackService : MediaSessionService() {
 
     private val listener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            // Al terminar la vuelta en aleatorio + repetir lista, se genera un orden nuevo (no el mismo otra vez).
+            val idx = player.currentMediaItemIndex
+            if (player.shuffleModeEnabled && player.repeatMode == Player.REPEAT_MODE_ALL &&
+                player.mediaItemCount > 2 && prevIndex >= 0
+            ) {
+                val tl = player.currentTimeline
+                if (!tl.isEmpty && prevIndex == tl.getLastWindowIndex(true) && idx == tl.getFirstWindowIndex(true)) applySmartOrder()
+            }
+            prevIndex = idx
             counted = false
             pushWidget()
             updateLayout()
@@ -86,6 +107,7 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying) fadeIn()
             pushWidget()
             if (!isPlaying) saveSnap(false)
         }
@@ -93,6 +115,11 @@ class PlaybackService : MediaSessionService() {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             // Se recuerda si el usuario quería música sonando; solo una pausa suya (o un fin de lista) lo apaga.
             try { getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("playing", playWhenReady).apply() } catch (_: Throwable) {}
+            if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
+                // "Apagar al terminar la canción" ya cumplió su función.
+                player.pauseAtEndOfMediaItems = false
+                sleepTrack.value = false
+            }
         }
 
         override fun onPositionDiscontinuity(
@@ -100,6 +127,7 @@ class PlaybackService : MediaSessionService() {
         ) { pushWidget() }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            if (shuffleModeEnabled) applySmartOrder()
             updateLayout()
             pushWidget()
             saveSnap(false)
@@ -142,6 +170,7 @@ class PlaybackService : MediaSessionService() {
                 .add(SessionCommand(CMD_SHUFFLE, Bundle.EMPTY))
                 .add(SessionCommand(CMD_FAV, Bundle.EMPTY))
                 .add(SessionCommand(CMD_REPEAT, Bundle.EMPTY))
+                .add(SessionCommand(CMD_PLAY, Bundle.EMPTY))
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(cmds)
@@ -155,6 +184,12 @@ class PlaybackService : MediaSessionService() {
             args: Bundle
         ): ListenableFuture<SessionResult> {
             when (customCommand.customAction) {
+                CMD_PLAY -> {
+                    val ok = playList(
+                        args.getLongArray("ids") ?: LongArray(0), args.getInt("start", 0), args.getBoolean("shuffle", false)
+                    )
+                    if (!ok) return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_UNKNOWN))
+                }
                 CMD_SHUFFLE -> player.shuffleModeEnabled = !player.shuffleModeEnabled
                 CMD_REPEAT -> player.repeatMode = when (player.repeatMode) {
                     Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
@@ -311,6 +346,56 @@ class PlaybackService : MediaSessionService() {
         )
     }
 
+    /** Pone la lista en la cola. En aleatorio, el orden se calcula con [SmartShuffle]. */
+    private fun playList(ids: LongArray, start: Int, shuffle: Boolean): Boolean {
+        if (ids.isEmpty()) return false
+        Library.ensureLoaded(this)
+        val songs = ids.mapNotNull { Library.byId[it] }
+        if (songs.isEmpty()) return false
+        val startId = ids.getOrNull(start.coerceIn(0, ids.size - 1))
+        val idx = songs.indexOfFirst { it.id == startId }.coerceAtLeast(0)
+        player.setMediaItems(songs.map { it.toMediaItem() }, idx, 0L)
+        player.shuffleModeEnabled = shuffle
+        if (shuffle) applySmartOrder()
+        prevIndex = idx
+        player.prepare()
+        player.play()
+        return true
+    }
+
+    /**
+     * Orden aleatorio que evita repetir lo escuchado hace poco: la canción actual va primero y el
+     * resto sale ponderado por cuánto tiempo hace que no suena (ver [SmartShuffle]).
+     */
+    private fun applySmartOrder() {
+        val n = player.mediaItemCount
+        if (n < 2) return
+        try {
+            val ids = LongArray(n) { player.getMediaItemAt(it).mediaId.toLongOrNull() ?: -1L }
+            val artists = Array(n) { Library.byId[ids[it]]?.artist ?: "" }
+            val perm = SmartShuffle.order(ids, artists, player.currentMediaItemIndex, Store.lastPlayed)
+            player.setShuffleOrder(DefaultShuffleOrder(perm, System.nanoTime()))
+        } catch (_: Throwable) {}
+    }
+
+    /** Entrada suave (0,4 s) al reanudar, para que no suene de golpe. */
+    private val fade = object : Runnable {
+        override fun run() {
+            fadeStep++
+            player.volume = (fadeStep / 8f).coerceAtMost(1f)
+            if (fadeStep < 8) handler.postDelayed(this, 50)
+        }
+    }
+
+    private fun fadeIn() {
+        handler.removeCallbacks(fade)
+        val end = sleepEnd.value
+        if (end > 0 && end - System.currentTimeMillis() < 10_000) return
+        fadeStep = 0
+        player.volume = 0f
+        handler.post(fade)
+    }
+
     /** Avanza la barra de progreso del widget cada segundo (solo con la pantalla encendida). */
     private fun tickWidget() {
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -370,6 +455,7 @@ class PlaybackService : MediaSessionService() {
                     if (player.mediaItemCount == 0) {
                         player.setMediaItems(items, idx, snap.pos)
                         player.shuffleModeEnabled = snap.shuffle
+                        if (snap.shuffle) applySmartOrder()
                         player.repeatMode = snap.repeat
                         player.prepare()
                         if (playAfterRestore || autoResume) { playAfterRestore = false; autoResume = false; player.play() }

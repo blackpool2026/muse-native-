@@ -147,6 +147,20 @@ fun EqScreen(vm: MuseViewModel) {
                 }
             }
             item {
+                SliderRow(
+                    "Graves potentes", s.bass.toFloat(), 0f..100f, if (s.bass == 0) "Apagado" else "${s.bass} %",
+                    onChange = { v -> vm.update(false) { it.copy(bass = v.toInt()) }; vm.applyFx() },
+                    onDone = { vm.update { it } }
+                )
+            }
+            item {
+                SliderRow(
+                    "Sonido envolvente", s.surround.toFloat(), 0f..100f, if (s.surround == 0) "Apagado" else "${s.surround} %",
+                    onChange = { v -> vm.update(false) { it.copy(surround = v.toInt()) }; vm.applyFx() },
+                    onDone = { vm.update { it } }
+                )
+            }
+            item {
                 MText(
                     "Sube primero el volumen del teléfono y luego la amplificación. Muse multiplica la señal y usa un limitador para que suene más fuerte sin recortarse. Funciona con altavoz, audífonos de cable y Bluetooth, en cualquier teléfono.",
                     12, color = t.textDim, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), maxLines = 5

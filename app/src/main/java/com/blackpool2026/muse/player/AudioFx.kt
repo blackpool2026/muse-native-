@@ -1,13 +1,17 @@
 package com.blackpool2026.muse.player
 
+import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
+import android.media.audiofx.Virtualizer
 import com.blackpool2026.muse.data.Store
 
 /** Ecualizador y amplificación; se enlaza al id de sesión de audio del reproductor. */
 object AudioFx {
     private var eq: Equalizer? = null
     private var loud: LoudnessEnhancer? = null
+    private var bassFx: BassBoost? = null
+    private var virt: Virtualizer? = null
     private var session = 0
 
     /** Ganancia lineal que aplica [GainProcessor] (1 = sin cambios). Se lee en el hilo de audio. */
@@ -38,6 +42,8 @@ object AudioFx {
         // La amplificación la hace GainProcessor (con limitador); el efecto del sistema queda apagado
         // para no sumar dos ganancias. Se crea solo como ayuda en teléfonos donde el procesador no actúe.
         try { loud = LoudnessEnhancer(sessionId) } catch (_: Throwable) { loud = null }
+        try { bassFx = BassBoost(0, sessionId) } catch (_: Throwable) { bassFx = null }
+        try { virt = Virtualizer(0, sessionId) } catch (_: Throwable) { virt = null }
         apply()
     }
 
@@ -61,6 +67,18 @@ object AudioFx {
                 l.setEnabled(false)
             }
         } catch (_: Throwable) {}
+        try {
+            bassFx?.let { b ->
+                if (b.getStrengthSupported()) b.setStrength((s.bass.coerceIn(0, 100) * 10).toShort())
+                b.setEnabled(s.bass > 0)
+            }
+        } catch (_: Throwable) {}
+        try {
+            virt?.let { v ->
+                if (v.getStrengthSupported()) v.setStrength((s.surround.coerceIn(0, 100) * 10).toShort())
+                v.setEnabled(s.surround > 0)
+            }
+        } catch (_: Throwable) {}
     }
 
     /** Aplica un preajuste del sistema y devuelve los niveles resultantes. */
@@ -75,6 +93,8 @@ object AudioFx {
     fun release() {
         try { eq?.release() } catch (_: Throwable) {}
         try { loud?.release() } catch (_: Throwable) {}
-        eq = null; loud = null; session = 0
+        try { bassFx?.release() } catch (_: Throwable) {}
+        try { virt?.release() } catch (_: Throwable) {}
+        eq = null; loud = null; bassFx = null; virt = null; session = 0
     }
 }
