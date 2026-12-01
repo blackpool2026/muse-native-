@@ -148,8 +148,8 @@ fun EqScreen(vm: MuseViewModel) {
             }
             item {
                 MText(
-                    "Sube el volumen del teléfono y luego la amplificación. Funciona con audífonos de cable, Bluetooth y altavoz.",
-                    12, color = t.textDim, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), maxLines = 3
+                    "Sube primero el volumen del teléfono y luego la amplificación. Muse multiplica la señal y usa un limitador para que suene más fuerte sin recortarse. Funciona con altavoz, audífonos de cable y Bluetooth, en cualquier teléfono.",
+                    12, color = t.textDim, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), maxLines = 5
                 )
             }
             if (s.boost > 33) item {

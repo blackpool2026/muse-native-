@@ -171,7 +171,7 @@ fun SettingsMain(vm: MuseViewModel) {
     }
 }
 
-private fun openBattery(ctx: Context) {
+fun openBattery(ctx: Context) {
     try {
         val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
         val i = if (pm.isIgnoringBatteryOptimizations(ctx.packageName))

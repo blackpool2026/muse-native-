@@ -10,6 +10,9 @@ object AudioFx {
     private var loud: LoudnessEnhancer? = null
     private var session = 0
 
+    /** Ganancia lineal que aplica [GainProcessor] (1 = sin cambios). Se lee en el hilo de audio. */
+    @Volatile var gainLinear: Float = 1f
+
     /** Cada punto del control de amplificación (0..100) suma 0,30 dB: el máximo son +30 dB. */
     const val GAIN_PER_STEP_MB = 30
 
@@ -32,6 +35,8 @@ object AudioFx {
             minLevel = r[0].toInt(); maxLevel = r[1].toInt()
             presets = (0 until e.numberOfPresets.toInt()).map { e.getPresetName(it.toShort()) }
         } catch (_: Throwable) { eq = null }
+        // La amplificación la hace GainProcessor (con limitador); el efecto del sistema queda apagado
+        // para no sumar dos ganancias. Se crea solo como ayuda en teléfonos donde el procesador no actúe.
         try { loud = LoudnessEnhancer(sessionId) } catch (_: Throwable) { loud = null }
         apply()
     }
@@ -47,10 +52,13 @@ object AudioFx {
                 }
             }
         } catch (_: Throwable) {}
+        val steps = s.boost.coerceIn(0, 100)
+        val db = steps * GAIN_PER_STEP_MB / 100f
+        gainLinear = Math.pow(10.0, db / 20.0).toFloat()
         try {
             loud?.let { l ->
-                l.setTargetGain(s.boost.coerceIn(0, 100) * GAIN_PER_STEP_MB)
-                l.setEnabled(s.boost > 0)
+                l.setTargetGain(0)
+                l.setEnabled(false)
             }
         } catch (_: Throwable) {}
     }

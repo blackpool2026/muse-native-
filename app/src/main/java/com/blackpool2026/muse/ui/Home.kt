@@ -83,6 +83,7 @@ fun HomeScreen(vm: MuseViewModel, ui: PlayerUi) {
             )
         }
         if (vm.selection.isEmpty() && !vm.searchOpen && vm.songs.isNotEmpty()) ResumeCard(vm, ui)
+        if (vm.selection.isEmpty() && !vm.searchOpen && vm.songs.isNotEmpty()) BatteryHint()
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (vm.tab) {
                 0 -> if (vm.songs.isEmpty()) LibraryEmpty(vm)
@@ -127,6 +128,41 @@ fun ResumeCard(vm: MuseViewModel, ui: PlayerUi) {
         Box(Modifier.size(44.dp).clip(CircleShape).background(t.accent), contentAlignment = Alignment.Center) {
             Ic(I.Play, t.onAccent, 22.dp)
         }
+    }
+}
+
+/** Aviso único: sin esta exención, algunos teléfonos cierran la música en segundo plano. */
+@Composable
+fun BatteryHint() {
+    val t = LocalMuse.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences("hints", android.content.Context.MODE_PRIVATE) }
+    var hidden by remember { mutableStateOf(prefs.getBoolean("battery_hint", false)) }
+    val ignoring = remember(hidden) {
+        try {
+            (ctx.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager)
+                .isIgnoringBatteryOptimizations(ctx.packageName)
+        } catch (_: Throwable) { true }
+    }
+    if (hidden || ignoring) return
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(16.dp)).background(t.card).border(1.dp, t.stroke, RoundedCornerShape(16.dp))
+            .clickable {
+                prefs.edit().putBoolean("battery_hint", true).apply()
+                hidden = true
+                openBattery(ctx)
+            }.padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            MText("Que la música no se corte", 14, FontWeight.SemiBold, maxLines = 1)
+            MText("Toca para permitir a Muse seguir sonando con la pantalla apagada.", 12, color = t.textDim, maxLines = 2)
+        }
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.clip(CircleShape).clickable {
+            prefs.edit().putBoolean("battery_hint", true).apply(); hidden = true
+        }.padding(8.dp)) { Ic(I.Close, t.textDim, 18.dp) }
     }
 }
 

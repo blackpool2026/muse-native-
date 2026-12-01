@@ -1,6 +1,8 @@
 package com.blackpool2026.muse.player
 
 import android.app.PendingIntent
+import android.content.Context
+import android.os.PowerManager
 import android.content.ContentUris
 import android.content.Intent
 import android.os.Bundle
@@ -13,7 +15,11 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
@@ -37,6 +43,8 @@ class PlaybackService : MediaSessionService() {
         @Volatile var instance: PlaybackService? = null
         const val CMD_SHUFFLE = "muse.shuffle"
         const val CMD_FAV = "muse.fav"
+        const val CMD_REPEAT = "muse.repeat"
+        private const val PREFS = "muse_service"
         const val CHANNEL = "muse_playback"
 
         /** Momento (epoch ms) en que se apaga la música; 0 = temporizador desactivado. */
@@ -55,6 +63,8 @@ class PlaybackService : MediaSessionService() {
     private var counted = false
     private var lastSave = 0L
     private var playAfterRestore = false
+    /** El sistema reinició el servicio tras cerrarlo (sin que el usuario pausara): hay que seguir sonando. */
+    private var autoResume = false
 
     private val tick = object : Runnable {
         override fun run() {
@@ -80,17 +90,34 @@ class PlaybackService : MediaSessionService() {
             if (!isPlaying) saveSnap(false)
         }
 
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            // Se recuerda si el usuario quería música sonando; solo una pausa suya (o un fin de lista) lo apaga.
+            try { getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("playing", playWhenReady).apply() } catch (_: Throwable) {}
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int
+        ) { pushWidget() }
+
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
             updateLayout()
+            pushWidget()
             saveSnap(false)
         }
 
-        override fun onRepeatModeChanged(repeatMode: Int) { saveSnap(false) }
+        override fun onRepeatModeChanged(repeatMode: Int) {
+            updateLayout()
+            pushWidget()
+            saveSnap(false)
+        }
 
         override fun onAudioSessionIdChanged(audioSessionId: Int) { AudioFx.attach(audioSessionId) }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_READY) AudioFx.attach(player.audioSessionId)
+            if (playbackState == Player.STATE_ENDED) {
+                try { getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("playing", false).apply() } catch (_: Throwable) {}
+            }
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -99,6 +126,9 @@ class PlaybackService : MediaSessionService() {
                 player.seekToNextMediaItem()
                 player.prepare()
                 player.play()
+            } else {
+                // Un fallo suelto no debe cortar la música: reintenta una vez desde el principio de la pista.
+                player.prepare()
             }
         }
     }
@@ -111,6 +141,7 @@ class PlaybackService : MediaSessionService() {
             val cmds = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
                 .add(SessionCommand(CMD_SHUFFLE, Bundle.EMPTY))
                 .add(SessionCommand(CMD_FAV, Bundle.EMPTY))
+                .add(SessionCommand(CMD_REPEAT, Bundle.EMPTY))
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(cmds)
@@ -125,9 +156,15 @@ class PlaybackService : MediaSessionService() {
         ): ListenableFuture<SessionResult> {
             when (customCommand.customAction) {
                 CMD_SHUFFLE -> player.shuffleModeEnabled = !player.shuffleModeEnabled
+                CMD_REPEAT -> player.repeatMode = when (player.repeatMode) {
+                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                    else -> Player.REPEAT_MODE_OFF
+                }
                 CMD_FAV -> {
                     player.currentMediaItem?.mediaId?.toLongOrNull()?.let { Store.toggleFav(it) }
                     updateLayout()
+                    pushWidget()
                 }
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
@@ -153,7 +190,18 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         instance = this
         val s = Store.settings
-        player = ExoPlayer.Builder(this)
+        // Cadena de audio con el amplificador (+10/+20/+30 dB) y su limitador.
+        val renderers = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(
+                context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean
+            ): AudioSink = DefaultAudioSink.Builder(context)
+                .setEnableFloatOutput(enableFloatOutput)
+                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                .setAudioProcessors(arrayOf<AudioProcessor>(GainProcessor()))
+                .build()
+        }
+        AudioFx.apply()
+        player = ExoPlayer.Builder(this, renderers)
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -194,6 +242,18 @@ class PlaybackService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        super.onStartCommand(intent, flags, startId)
+        // intent == null: el sistema recreó el servicio tras matarlo. Si sonaba música, se retoma sola.
+        if (intent == null) {
+            val was = try { getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("playing", false) } catch (_: Throwable) { false }
+            if (was) {
+                if (player.mediaItemCount > 0) { player.prepare(); player.play() } else autoResume = true
+            }
+        }
+        return START_STICKY
+    }
+
     override fun onTaskRemoved(rootIntent: Intent?) {
         saveSnap(false)
         if (!player.playWhenReady || player.mediaItemCount == 0) stopSelf()
@@ -223,6 +283,7 @@ class PlaybackService : MediaSessionService() {
     private fun onTick() {
         val now = System.currentTimeMillis()
         if (player.isPlaying) {
+            tickWidget()
             if (!counted && player.currentPosition > 15_000) {
                 counted = true
                 player.currentMediaItem?.mediaId?.toLongOrNull()?.let { Store.incPlay(it) }
@@ -243,22 +304,40 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun pushWidget() {
-        MuseWidget.push(this, player.currentMediaItem?.mediaId?.toLongOrNull(), player.isPlaying)
+        val dur = player.duration
+        MuseWidget.push(
+            this, player.currentMediaItem?.mediaId?.toLongOrNull(), player.isPlaying,
+            player.shuffleModeEnabled, player.repeatMode, player.currentPosition, if (dur > 0) dur else 0L
+        )
+    }
+
+    /** Avanza la barra de progreso del widget cada segundo (solo con la pantalla encendida). */
+    private fun tickWidget() {
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        if (!pm.isInteractive) return
+        val dur = player.duration
+        MuseWidget.tick(this, player.currentPosition, if (dur > 0) dur else 0L)
     }
 
     private fun updateLayout() {
-        val shuffle = player.shuffleModeEnabled
         val id = player.currentMediaItem?.mediaId?.toLongOrNull()
         val fav = id != null && Store.favorites.contains(id)
+        val rep = player.repeatMode
+        // Android muestra solo dos botones extra junto a anterior/play/siguiente: favorita y repetir.
+        // El aleatorio sigue en la app y en el widget.
         val b1 = CommandButton.Builder()
-            .setDisplayName("Aleatorio")
-            .setIconResId(if (shuffle) R.drawable.ic_n_shuffle_on else R.drawable.ic_n_shuffle)
-            .setSessionCommand(SessionCommand(CMD_SHUFFLE, Bundle.EMPTY))
-            .build()
-        val b2 = CommandButton.Builder()
             .setDisplayName("Favorita")
             .setIconResId(if (fav) R.drawable.ic_n_fav_on else R.drawable.ic_n_fav)
             .setSessionCommand(SessionCommand(CMD_FAV, Bundle.EMPTY))
+            .build()
+        val b2 = CommandButton.Builder()
+            .setDisplayName(when (rep) { Player.REPEAT_MODE_ONE -> "Repetir una"; Player.REPEAT_MODE_ALL -> "Repetir lista"; else -> "Repetir" })
+            .setIconResId(when (rep) {
+                Player.REPEAT_MODE_ONE -> R.drawable.ic_n_repeat_one
+                Player.REPEAT_MODE_ALL -> R.drawable.ic_n_repeat_on
+                else -> R.drawable.ic_n_repeat
+            })
+            .setSessionCommand(SessionCommand(CMD_REPEAT, Bundle.EMPTY))
             .build()
         session?.setCustomLayout(ImmutableList.of(b1, b2))
     }
@@ -293,7 +372,7 @@ class PlaybackService : MediaSessionService() {
                         player.shuffleModeEnabled = snap.shuffle
                         player.repeatMode = snap.repeat
                         player.prepare()
-                        if (playAfterRestore) { playAfterRestore = false; player.play() }
+                        if (playAfterRestore || autoResume) { playAfterRestore = false; autoResume = false; player.play() }
                     }
                 }
             } catch (_: Throwable) {}
