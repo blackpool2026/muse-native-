@@ -18,7 +18,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultShuffleOrder
+import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.session.CommandButton
@@ -350,7 +350,7 @@ class PlaybackService : MediaSessionService() {
     private fun playList(ids: LongArray, start: Int, shuffle: Boolean): Boolean {
         if (ids.isEmpty()) return false
         Library.ensureLoaded(this)
-        val songs = ids.mapNotNull { Library.byId[it] }
+        val songs = ids.asList().mapNotNull { Library.byId[it] }
         if (songs.isEmpty()) return false
         val startId = ids.getOrNull(start.coerceIn(0, ids.size - 1))
         val idx = songs.indexOfFirst { it.id == startId }.coerceAtLeast(0)
@@ -374,7 +374,7 @@ class PlaybackService : MediaSessionService() {
             val ids = LongArray(n) { player.getMediaItemAt(it).mediaId.toLongOrNull() ?: -1L }
             val artists = Array(n) { Library.byId[ids[it]]?.artist ?: "" }
             val perm = SmartShuffle.order(ids, artists, player.currentMediaItemIndex, Store.lastPlayed)
-            player.setShuffleOrder(DefaultShuffleOrder(perm, System.nanoTime()))
+            player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(perm, System.nanoTime()))
         } catch (_: Throwable) {}
     }
 
