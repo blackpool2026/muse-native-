@@ -240,7 +240,7 @@ fun ThemesScreen(vm: MuseViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                if (group == "Imagen") item(span = { GridItemSpan(maxLineSpan) }) {
+                if (group == "Imagen" || group == "Abstractos") item(span = { GridItemSpan(maxLineSpan) }) {
                     ImageTuning(vm, false) {}
                 }
                 items(Themes.inGroup(group), key = { it.id }) { d ->

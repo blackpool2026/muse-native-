@@ -8,47 +8,73 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.tanh
 
 /**
- * Amplificador por software dentro de la cadena de audio de ExoPlayer.
+ * Amplificador por software con compresor + limitador.
  *
- * Multiplica el audio por la ganancia pedida (hasta +30 dB) y lo pasa por un limitador:
- * baja la ganancia justo lo necesario cuando un pico se acerca al máximo y, como red de
- * seguridad, un recorte suave evita el chasquido del recorte duro. Así el volumen sube de
- * verdad en cualquier teléfono, sin depender de efectos del fabricante.
+ * Cada nivel (+10, +20, +30 dB) usa una curva distinta: más ganancia, umbral más bajo y
+ * compresión más fuerte. Así las partes suaves suben mucho y la señal se "densifica", de modo
+ * que cada escalón se oye claramente más fuerte que el anterior (antes se saturaban en el tope).
  */
 @UnstableApi
 class GainProcessor : BaseAudioProcessor() {
 
     private var channels = 2
-    private var attack = 0.05f
-    private var release = 0.0002f
-    /** Reducción de ganancia actual del limitador: 1 = sin reducir. */
-    private var env = 1f
+    private var envA = 0.01f
+    private var envR = 0.0001f
+    private var limA = 0.1f
+    private var limR = 0.001f
+    private var env = 0f
+    private var lim = 1f
+
+    // Parámetros de la curva actual
+    private var lastDb = -1f
+    private var thr = 0.1f
+    private var gMax = 1f
+    private var k = 0f
+    private var knee = 0.9f
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
-        // Solo PCM de 16 bits (lo normal en ExoPlayer); otro formato pasa sin tocar.
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) return AudioProcessor.AudioFormat.NOT_SET
         channels = inputAudioFormat.channelCount.coerceAtLeast(1)
         val sr = inputAudioFormat.sampleRate.coerceAtLeast(8000).toFloat()
-        attack = 1f - exp(-1f / (0.0006f * sr))
-        release = 1f - exp(-1f / (0.180f * sr))
-        env = 1f
+        envA = 1f - exp(-1f / (0.006f * sr))
+        envR = 1f - exp(-1f / (0.160f * sr))
+        limA = 1f - exp(-1f / (0.0003f * sr))
+        limR = 1f - exp(-1f / (0.040f * sr))
+        env = 0f; lim = 1f; lastDb = -1f
         return inputAudioFormat
+    }
+
+    private fun updateCurve(db: Float) {
+        lastDb = db
+        val p = (db / 30f).coerceIn(0f, 1f)
+        var i = 0
+        while (i < NODES.size - 2 && p > NODES[i + 1][0]) i++
+        val a = NODES[i]; val b = NODES[i + 1]
+        val f = ((p - a[0]) / (b[0] - a[0])).coerceIn(0f, 1f)
+        fun mix(j: Int) = a[j] + (b[j] - a[j]) * f
+        val gref = mix(1); val t = mix(2); val r = mix(3); knee = mix(4)
+        k = 1f - 1f / r
+        val g = (gref + (-10f - t) * k).coerceAtMost(36f)
+        thr = 10f.pow(t / 20f)
+        gMax = 10f.pow(g / 20f)
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
         val size = inputBuffer.remaining()
         if (size == 0) return
         val out = replaceOutputBuffer(size)
-        val g = AudioFx.gainLinear
-        if (g <= 1.0001f && env >= 0.9999f) {
+        val db = AudioFx.boostDb
+        if (db <= 0.05f && lim >= 0.9999f) {
             out.put(inputBuffer)
             out.flip()
             return
         }
+        if (db != lastDb) updateCurve(db)
         inputBuffer.order(ByteOrder.nativeOrder())
         val ch = channels
         val frame = 2 * ch
@@ -60,26 +86,37 @@ class GainProcessor : BaseAudioProcessor() {
                 val v = abs(inputBuffer.getShort(i + 2 * c).toInt()).toFloat()
                 if (v > peak) peak = v
             }
-            peak = peak / 32768f * g
-            val target = if (peak > LIMIT) LIMIT / peak else 1f
-            env += (target - env) * (if (target < env) attack else release)
-            val gg = g * env
+            peak /= 32768f
+            env += (peak - env) * (if (peak > env) envA else envR)
+            var g = if (env <= thr) gMax else gMax * (env / thr).pow(-k)
+            // Puerta suave: no amplifica el ruido de fondo por debajo de -60 dBFS
+            if (env < GATE) { val q = env / GATE; g = g * q + (1f - q) }
+            val m = peak * g
+            val tgt = if (m > CEIL) CEIL / m else 1f
+            lim += (tgt - lim) * (if (tgt < lim) limA else limR)
+            val gg = g * lim
             for (c in 0 until ch) {
                 var x = inputBuffer.getShort(i + 2 * c) / 32768f * gg
-                if (x > SOFT) x = SOFT + (1f - SOFT) * tanh((x - SOFT) / (1f - SOFT))
-                else if (x < -SOFT) x = -SOFT - (1f - SOFT) * tanh((-x - SOFT) / (1f - SOFT))
+                if (x > knee) x = knee + (1f - knee) * tanh((x - knee) / (1f - knee))
+                else if (x < -knee) x = -knee - (1f - knee) * tanh((-x - knee) / (1f - knee))
                 out.putShort((x * 32767f).roundToInt().coerceIn(-32768, 32767).toShort())
             }
             i += frame
         }
-        // Resto incompleto (no debería pasar): se copia tal cual.
         while (i < end) { out.put(inputBuffer.get(i)); i++ }
         inputBuffer.position(end)
         out.flip()
     }
 
     private companion object {
-        const val LIMIT = 0.90f
-        const val SOFT = 0.90f
+        const val CEIL = 0.95f
+        const val GATE = 0.001f
+        // p, ganancia de referencia a -10 dBFS, umbral dB, razón, rodilla del recorte suave
+        val NODES = arrayOf(
+            floatArrayOf(0f, 0f, -20f, 1f, 0.90f),
+            floatArrayOf(1f / 3f, 2f, -22f, 1.8f, 0.90f),
+            floatArrayOf(2f / 3f, 6f, -27f, 2.6f, 0.80f),
+            floatArrayOf(1f, 18f, -38f, 8f, 0.50f)
+        )
     }
 }

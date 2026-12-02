@@ -17,6 +17,9 @@ object AudioFx {
     /** Ganancia lineal que aplica [GainProcessor] (1 = sin cambios). Se lee en el hilo de audio. */
     @Volatile var gainLinear: Float = 1f
 
+    /** Amplificación pedida en dB (0..30). La usa el compresor de [GainProcessor]. */
+    @Volatile var boostDb: Float = 0f
+
     /** Cada punto del control de amplificación (0..100) suma 0,30 dB: el máximo son +30 dB. */
     const val GAIN_PER_STEP_MB = 30
 
@@ -61,6 +64,7 @@ object AudioFx {
         val steps = s.boost.coerceIn(0, 100)
         val db = steps * GAIN_PER_STEP_MB / 100f
         gainLinear = Math.pow(10.0, db / 20.0).toFloat()
+        boostDb = db
         try {
             loud?.let { l ->
                 l.setTargetGain(0)

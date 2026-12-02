@@ -25,6 +25,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
@@ -268,35 +270,52 @@ fun SongListView(
     playlist: Playlist? = null, header: (@Composable () -> Unit)? = null
 ) {
     val selecting = vm.selection.isNotEmpty()
+    val hdr = if (header != null) 1 else 0
+    val key = vm.settings.sortKey
+    val lab: (Int) -> String = { i ->
+        val sg = list.getOrNull(i)
+        when (key) {
+            "title" -> sg?.title?.trim()?.firstOrNull()?.uppercaseChar()?.let { if (it.isLetter()) it.toString() else "#" } ?: "#"
+            "artist" -> sg?.artist?.trim()?.firstOrNull()?.uppercaseChar()?.let { if (it.isLetter()) it.toString() else "#" } ?: "#"
+            "album" -> sg?.album?.trim()?.firstOrNull()?.uppercaseChar()?.let { if (it.isLetter()) it.toString() else "#" } ?: "#"
+            else -> "${i + 1}"
+        }
+    }
     if (vm.settings.grid && playlist == null) {
-        LazyVerticalGrid(
-            GridCells.Adaptive(130.dp), contentPadding = PaddingValues(8.dp),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
-            gridItemsIndexed(list, key = { _, s -> s.id }) { i, song ->
-                SongCard(
-                    song, ui.mediaId == song.id, vm.selection.contains(song.id),
-                    onClick = { if (selecting) vm.toggleSelect(song.id) else vm.play(list, i) },
-                    onLong = { vm.toggleSelect(song.id) }
-                )
+        val gs = rememberLazyGridState()
+        FastScrollBox(list.size, { gs.firstVisibleItemIndex }, { gs.scrollToItem(it) }, lab, Modifier.fillMaxSize(), offset = hdr) {
+            LazyVerticalGrid(
+                GridCells.Adaptive(130.dp), state = gs, contentPadding = PaddingValues(8.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
+                gridItemsIndexed(list, key = { _, s -> s.id }) { i, song ->
+                    SongCard(
+                        song, ui.mediaId == song.id, vm.selection.contains(song.id),
+                        onClick = { if (selecting) vm.toggleSelect(song.id) else vm.play(list, i) },
+                        onLong = { vm.toggleSelect(song.id) }
+                    )
+                }
             }
         }
     } else {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 8.dp)) {
-            if (header != null) item { header() }
-            itemsIndexed(list, key = { _, s -> s.id }) { i, song ->
-                SongRow(
-                    song = song,
-                    playing = ui.mediaId == song.id,
-                    isPlayingNow = ui.mediaId == song.id && ui.playing,
-                    selected = vm.selection.contains(song.id),
-                    selecting = selecting,
-                    fav = vm.favorites.contains(song.id),
-                    onClick = { if (selecting) vm.toggleSelect(song.id) else vm.play(list, i) },
-                    onLong = { vm.toggleSelect(song.id) },
-                    menu = { dismiss -> SongMenu(vm, song, playlist, i, list.size, dismiss) }
-                )
+        val ls = rememberLazyListState()
+        FastScrollBox(list.size, { ls.firstVisibleItemIndex }, { ls.scrollToItem(it) }, lab, Modifier.fillMaxSize(), offset = hdr) {
+            LazyColumn(Modifier.fillMaxSize(), state = ls, contentPadding = PaddingValues(bottom = 8.dp)) {
+                if (header != null) item { header() }
+                itemsIndexed(list, key = { _, s -> s.id }) { i, song ->
+                    SongRow(
+                        song = song,
+                        playing = ui.mediaId == song.id,
+                        isPlayingNow = ui.mediaId == song.id && ui.playing,
+                        selected = vm.selection.contains(song.id),
+                        selecting = selecting,
+                        fav = vm.favorites.contains(song.id),
+                        onClick = { if (selecting) vm.toggleSelect(song.id) else vm.play(list, i) },
+                        onLong = { vm.toggleSelect(song.id) },
+                        menu = { dismiss -> SongMenu(vm, song, playlist, i, list.size, dismiss) }
+                    )
+                }
             }
         }
     }
@@ -360,7 +379,11 @@ fun SelectionTop(vm: MuseViewModel, list: List<Song>) {
 @Composable
 fun AlbumsTab(vm: MuseViewModel) {
     if (vm.albums.isEmpty()) { EmptyState(I.Album, "Sin álbumes", "Cuando haya música aparecerá aquí."); return }
-    LazyVerticalGrid(GridCells.Adaptive(150.dp), contentPadding = PaddingValues(8.dp), modifier = Modifier.fillMaxSize()) {
+    val gs = rememberLazyGridState()
+    FastScrollBox(vm.albums.size, { gs.firstVisibleItemIndex }, { gs.scrollToItem(it) },
+        { i -> vm.albums.getOrNull(i)?.name?.trim()?.firstOrNull()?.uppercaseChar()?.let { c -> if (c.isLetter()) c.toString() else "#" } ?: "#" },
+        Modifier.fillMaxSize()) {
+    LazyVerticalGrid(GridCells.Adaptive(150.dp), state = gs, contentPadding = PaddingValues(8.dp), modifier = Modifier.fillMaxSize()) {
         gridItems(vm.albums, key = { it.key }) { a ->
             Column(
                 Modifier.clip(RoundedCornerShape(12.dp)).clickable { vm.push(Route.Album(a.key)) }.padding(6.dp)
@@ -372,13 +395,18 @@ fun AlbumsTab(vm: MuseViewModel) {
             }
         }
     }
+    }
 }
 
 @Composable
 fun ArtistsTab(vm: MuseViewModel) {
     val t = LocalMuse.current
     if (vm.artists.isEmpty()) { EmptyState(I.Person, "Sin artistas", "Cuando haya música aparecerá aquí."); return }
-    LazyColumn(Modifier.fillMaxSize()) {
+    val ls = rememberLazyListState()
+    FastScrollBox(vm.artists.size, { ls.firstVisibleItemIndex }, { ls.scrollToItem(it) },
+        { i -> vm.artists.getOrNull(i)?.name?.trim()?.firstOrNull()?.uppercaseChar()?.let { c -> if (c.isLetter()) c.toString() else "#" } ?: "#" },
+        Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), state = ls) {
         itemsIndexed(vm.artists, key = { _, a -> a.name }) { _, a ->
             Row(
                 Modifier.fillMaxWidth().clickable { vm.push(Route.Artist(a.name)) }.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -392,6 +420,7 @@ fun ArtistsTab(vm: MuseViewModel) {
                 }
             }
         }
+    }
     }
 }
 

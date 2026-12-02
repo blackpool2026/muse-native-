@@ -75,7 +75,7 @@ object Themes {
 
     val groups = listOf(
         "Oscuros", "Claros", "Grises", "Intensos", "Neón", "Cálidos", "Fríos",
-        "Naturaleza", "Pastel", "Fusionados", "Imagen", "Personalizado"
+        "Naturaleza", "Pastel", "Fusionados", "Abstractos", "Imagen", "Personalizado"
     )
 
     private fun t(id: String, name: String, group: String, a: Int, b: Int, accent: Int, d: Int = b) =
@@ -83,6 +83,9 @@ object Themes {
 
     private fun img(id: String, name: String, res: Int, accent: Int) =
         ThemeDef(id, name, "Imagen", 0xFF000000L, 0xFF000000L, 0xFF000000L, 0xFF000000L or accent.toLong(), res)
+
+    private fun abs(id: String, name: String, res: Int, accent: Int) =
+        ThemeDef(id, name, "Abstractos", 0xFF000000L, 0xFF000000L, 0xFF000000L, 0xFF000000L or accent.toLong(), res)
 
     val all: List<ThemeDef> = listOf(
         // ── Oscuros
@@ -230,7 +233,30 @@ object Themes {
         img("img-cosmos-1", "Cosmos 1", R.drawable.bg_cosmos_1, 0xFFB26B),
         img("img-cosmos-2", "Cosmos 2", R.drawable.bg_cosmos_2, 0xC084FC),
         img("img-cosmos-3", "Cosmos 3", R.drawable.bg_cosmos_3, 0xFF9A4D),
-        img("img-tormenta", "Rayos de Luz", R.drawable.bg_gothic_3, 0xE5E7EB)
+        img("img-tormenta", "Rayos de Luz", R.drawable.bg_gothic_3, 0xE5E7EB),
+        // ── Abstractos
+        abs("abs-marmol-1", "Mármol Arcoíris", R.drawable.abs_marmol_1, 0xFF2E93),
+        abs("abs-marmol-2", "Mármol Océano", R.drawable.abs_marmol_2, 0x00F5D4),
+        abs("abs-marmol-3", "Mármol Rosa", R.drawable.abs_marmol_3, 0xFF3562),
+        abs("abs-humo-1", "Humo Ámbar", R.drawable.abs_humo_1, 0xFFB36B),
+        abs("abs-humo-2", "Humo Azul", R.drawable.abs_humo_2, 0x62D4FF),
+        abs("abs-ondas-1", "Ondas Solares", R.drawable.abs_ondas_1, 0xFFB400),
+        abs("abs-ondas-2", "Ondas Hielo", R.drawable.abs_ondas_2, 0x62B6CB),
+        abs("abs-vitral-1", "Vitral Fuego", R.drawable.abs_vitral_1, 0xFF8A00),
+        abs("abs-vitral-2", "Vitral Tierra", R.drawable.abs_vitral_2, 0xEE9B00),
+        abs("abs-ondas-ring", "Hipnosis", R.drawable.abs_ondas_ring, 0x00E5FF),
+        abs("abs-ojo", "Ojo Cósmico", R.drawable.abs_ojo, 0xFFD60A),
+        abs("abs-circulos", "Círculos", R.drawable.abs_circulos, 0xFFB400),
+        abs("abs-triangulos", "Triángulos", R.drawable.abs_triangulos, 0xFFCA3A),
+        abs("abs-rombos", "Rombos", R.drawable.abs_rombos, 0xF72585),
+        abs("abs-mosaico", "Mosaico", R.drawable.abs_mosaico, 0xF59E0B),
+        abs("abs-hexagonos", "Hexágonos", R.drawable.abs_hexagonos, 0x00F5D4),
+        abs("abs-anillos", "Anillos", R.drawable.abs_anillos, 0xFFD166),
+        abs("abs-soles", "Soles Punzantes", R.drawable.abs_soles, 0xFFC300),
+        abs("abs-burbujas", "Burbujas", R.drawable.abs_burbujas, 0x6EE7FF),
+        abs("abs-espiral", "Espiral", R.drawable.abs_espiral, 0xF84AA7),
+        abs("abs-polvo", "Polvo de Colores", R.drawable.abs_polvo, 0xFFB400),
+        abs("abs-holografico", "Holográfico", R.drawable.abs_holografico, 0xB9A7FF)
     )
 
     fun find(id: String): ThemeDef? = all.firstOrNull { it.id == id }
