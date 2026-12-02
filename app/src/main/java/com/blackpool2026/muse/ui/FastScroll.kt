@@ -82,21 +82,21 @@ private fun androidx.compose.foundation.layout.BoxScope.Track(
     LaunchedEffect(cur, dragging) {
         idle = false
         lastMove = System.currentTimeMillis()
-        if (!dragging) { delay(1600); idle = true }
+        if (!dragging) { delay(900); idle = true }
     }
-    val alpha by animateFloatAsState(if (dragging || !idle) 1f else 0.28f, tween(300), label = "fsAlpha")
+    val alpha by animateFloatAsState(if (dragging || !idle) 1f else 0f, tween(350), label = "fsAlpha")
     val density = LocalDensity.current
-    val knob = 30.dp
-    val chev = 22.dp
+    val knob = 18.dp
+    val chev = 14.dp
     BoxWithConstraints(
-        Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(40.dp)
+        Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(28.dp)
             .padding(top = 10.dp, bottom = 10.dp)
     ) {
         val trackPx = with(density) { (maxHeight - chev * 2 - knob).toPx() }.coerceAtLeast(1f)
         val chevPx = with(density) { chev.toPx() }
         // Zona táctil: franja completa
         Box(
-            Modifier.fillMaxHeight().width(40.dp)
+            Modifier.fillMaxHeight().width(28.dp)
                 .pointerInput(total) {
                     detectDragGestures(
                         onDragStart = { o ->
@@ -117,11 +117,11 @@ private fun androidx.compose.foundation.layout.BoxScope.Track(
                 }
         )
         // Línea + flechas
-        Canvas(Modifier.fillMaxHeight().width(40.dp).alpha(alpha)) {
+        Canvas(Modifier.fillMaxHeight().width(28.dp).alpha(alpha)) {
             val cx = size.width / 2
             val line = Color.White.copy(alpha = 0.55f)
-            drawLine(line, Offset(cx, chevPx), Offset(cx, size.height - chevPx), 2.dp.toPx(), StrokeCap.Round)
-            val w = 6.dp.toPx(); val h = 4.dp.toPx(); val sw = 2.2.dp.toPx()
+            drawLine(line, Offset(cx, chevPx), Offset(cx, size.height - chevPx), 1.5.dp.toPx(), StrokeCap.Round)
+            val w = 4.dp.toPx(); val h = 3.dp.toPx(); val sw = 1.6.dp.toPx()
             val yTop = chevPx * 0.55f
             drawLine(line, Offset(cx - w, yTop + h), Offset(cx, yTop), sw, StrokeCap.Round)
             drawLine(line, Offset(cx + w, yTop + h), Offset(cx, yTop), sw, StrokeCap.Round)
@@ -135,8 +135,8 @@ private fun androidx.compose.foundation.layout.BoxScope.Track(
             Modifier.align(Alignment.TopCenter)
                 .offset { IntOffset(0, knobY.roundToInt()) }
                 .alpha(alpha)
-                .size(if (dragging) 34.dp else knob)
-                .shadow(6.dp, CircleShape)
+                .size(if (dragging) 22.dp else knob)
+                .shadow(3.dp, CircleShape)
                 .clip(CircleShape)
                 .background(Color.White)
         )
@@ -145,14 +145,14 @@ private fun androidx.compose.foundation.layout.BoxScope.Track(
             val txt = label((frac * (total - 1)).roundToInt().coerceIn(0, total - 1))
             Box(
                 Modifier.align(Alignment.TopEnd)
-                    .offset { IntOffset(-with(density) { 50.dp.toPx() }.roundToInt(), (knobY - with(density) { 6.dp.toPx() }).roundToInt()) }
+                    .offset { IntOffset(-with(density) { 36.dp.toPx() }.roundToInt(), (knobY - with(density) { 6.dp.toPx() }).roundToInt()) }
                     .shadow(6.dp, RoundedCornerShape(14.dp))
                     .clip(RoundedCornerShape(14.dp))
                     .background(t.accent)
                     .widthIn(min = 44.dp)
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .padding(horizontal = 11.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center
-            ) { MText(txt, 18, FontWeight.Bold, Color.Black, maxLines = 1) }
+            ) { MText(txt, 16, FontWeight.Bold, Color.Black, maxLines = 1) }
         }
     }
 }
