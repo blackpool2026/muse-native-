@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -39,3 +42,11 @@ jobs:
         with:
           name: muse-apk
           path: app/build/outputs/apk/release/*.apk
+          retention-days: 30
+
+      - name: Publicar en Releases (descarga directa)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Muse build ${{ github.run_number }}
+          files: app/build/outputs/apk/release/*.apk
