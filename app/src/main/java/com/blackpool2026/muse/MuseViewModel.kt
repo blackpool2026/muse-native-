@@ -129,7 +129,7 @@ class MuseViewModel(app: Application) : AndroidViewModel(app) {
         voice.listenOnce()
     }
 
-    fun setHandsFree(on: Boolean) {
+    fun enableHandsFree(on: Boolean) {
         handsFree = on
         ctx.getSharedPreferences("voice", Context.MODE_PRIVATE).edit().putBoolean("hf", on).apply()
         if (!on) { voice.stop(); return }

@@ -138,7 +138,7 @@ fun SettingsMain(vm: MuseViewModel) {
                     "Control por voz manos libres",
                     "Di «siguiente», «anterior», «pausa», «reproducir» o «pon (canción o artista)». Funciona con la app abierta y la pantalla encendida; gasta algo más de batería.",
                     vm.handsFree
-                ) { vm.setHandsFree(it) }
+                ) { vm.enableHandsFree(it) }
             }
             item {
                 MText(
