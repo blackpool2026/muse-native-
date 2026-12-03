@@ -116,7 +116,7 @@ class MuseViewModel(app: Application) : AndroidViewModel(app) {
     var requestMic: (() -> Unit)? = null
     private var pendingListen = false
 
-    val voice = Voice(app, { on ->
+    val voice: Voice = Voice(app, { on ->
         listening = on
         if (on) com.blackpool2026.muse.player.PlaybackService.ignoreFocus(true)
         else if (!voice.isContinuous()) com.blackpool2026.muse.player.PlaybackService.ignoreFocus(false)
