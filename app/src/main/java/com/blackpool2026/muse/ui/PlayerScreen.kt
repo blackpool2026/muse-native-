@@ -184,7 +184,6 @@ fun PlayerScreen(vm: MuseViewModel, ui: PlayerUi) {
                 IconBtn(I.Speed, { showSpeed = true }, if (ui.speed != 1f) t.accent else t.text)
                 IconBtn(I.Tune, { vm.playerOpen = false; vm.push(Route.Eq) })
                 IconBtn(I.Lists, { song?.let { vm.pickerIds = listOf(it.id) } })
-                IconBtn(I.Mic, { vm.micClicked() }, if (vm.listening) t.accent else t.text)
             }
             if (sleepTrack) {
                 MText("Se detendrá al terminar esta canción", 12, color = t.accent, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))

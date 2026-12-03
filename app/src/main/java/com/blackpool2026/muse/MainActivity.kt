@@ -32,12 +32,8 @@ class MainActivity : ComponentActivity() {
     private val permLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { vm.onPermission() }
 
-    private val micLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { vm.onMicResult(it) }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        vm.requestMic = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) }
         enableEdgeToEdge()
         setContent { MuseRoot(vm, ::askPermissions, ::openAppSettings) }
     }

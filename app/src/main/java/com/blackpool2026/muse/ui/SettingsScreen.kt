@@ -132,20 +132,6 @@ fun SettingsMain(vm: MuseViewModel) {
             item { SectionTitle("Apariencia") }
             item { ListRow(I.Palette, "Temas", "Más de ${com.blackpool2026.muse.ui.Themes.all.size} temas por categoría") { vm.push(Route.Themes) } }
             item { ListRow(I.Info, "Color del texto", textOpts.getOrElse(s.textMode) { textOpts[0] }) { textDlg = true } }
-            item { SectionTitle("Voz") }
-            item {
-                SwitchRow(
-                    "Control por voz manos libres",
-                    "Di «siguiente», «anterior», «pausa», «reproducir» o «pon (canción o artista)». Funciona con la app abierta y la pantalla encendida; gasta algo más de batería.",
-                    vm.handsFree
-                ) { vm.enableHandsFree(it) }
-            }
-            item {
-                MText(
-                    "Con la pantalla apagada puedes usar el Asistente de Google: «Ok Google, siguiente canción» o «pausa» controla Muse sin gastar batería extra.",
-                    12, color = LocalMuse.current.textDim, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp), maxLines = 4
-                )
-            }
             item { SectionTitle("Biblioteca") }
             item { ListRow(I.Folder, "Carpetas", "Elige de dónde leer la música") { vm.push(Route.FolderPicker) } }
             item { ListRow(I.Refresh, "Buscar música nueva", "${vm.songs.size} canciones en la biblioteca") { vm.scan(false); vm.toast("Buscando música…") } }
