@@ -63,6 +63,7 @@ class PlaybackService : MediaSessionService() {
             instance?.player?.pauseAtEndOfMediaItems = (minutes == -1)
             sleepTrack.value = (minutes == -1)
             sleepEnd.value = if (minutes <= 0) 0L else System.currentTimeMillis() + minutes * 60_000L
+            instance?.kick()
         }
     }
 
@@ -81,9 +82,18 @@ class PlaybackService : MediaSessionService() {
     private val tick = object : Runnable {
         override fun run() {
             onTick()
-            handler.postDelayed(this, 1000)
+            handler.postDelayed(this, nextDelay())
         }
     }
+
+    /** Ahorro de batería: el reloj interno solo va rápido si hace falta (música + pantalla encendida). */
+    private fun nextDelay(): Long {
+        if (!player.isPlaying && sleepEnd.value <= 0L) return 30_000L
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        return if (player.isPlaying && pm.isInteractive) 1000L else 5000L
+    }
+
+    private fun kick() { handler.removeCallbacks(tick); handler.post(tick) }
 
     private val listener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -107,7 +117,9 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (isPlaying) fadeIn()
+            if (isPlaying) { fadeIn(); BatteryStats.onPlayStart(this@PlaybackService) }
+            else BatteryStats.onPlayStop(this@PlaybackService)
+            kick()
             pushWidget()
             if (!isPlaying) saveSnap(false)
         }
@@ -296,6 +308,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         handler.removeCallbacks(tick)
+        BatteryStats.onPlayStop(this)
         saveSnap(true)
         session?.run {
             player.release()

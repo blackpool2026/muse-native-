@@ -28,6 +28,7 @@ import com.blackpool2026.muse.data.norm
 import com.blackpool2026.muse.player.AudioFx
 import com.blackpool2026.muse.player.PlayerConnection
 import com.blackpool2026.muse.player.PlayerUi
+import com.blackpool2026.muse.player.Voice
 import com.blackpool2026.muse.widget.MuseWidget
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -99,11 +100,81 @@ class MuseViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        voice.stop()
         conn.release()
         super.onCleared()
     }
 
     fun toast(msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+
+    // ---------- control por voz ----------
+    var listening by mutableStateOf(false); private set
+    var handsFree by mutableStateOf(ctx.getSharedPreferences("voice", Context.MODE_PRIVATE).getBoolean("hf", false)); private set
+    /** La app está en pantalla (el reconocimiento continuo solo funciona así). */
+    @Volatile var foreground = false; private set
+    /** Lo rellena MainActivity: pide el permiso del micrófono. */
+    var requestMic: (() -> Unit)? = null
+    private var pendingListen = false
+
+    val voice = Voice(app, { listening = it }, { a, q -> voiceAction(a, q) }, { toast(it) })
+
+    fun hasMic() = androidx.core.content.ContextCompat.checkSelfPermission(
+        ctx, android.Manifest.permission.RECORD_AUDIO
+    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /** Botón de micrófono: escucha una orden. */
+    fun micClicked() {
+        if (listening) { voice.stop(); return }
+        if (!hasMic()) { pendingListen = true; requestMic?.invoke(); return }
+        voice.listenOnce()
+    }
+
+    fun setHandsFree(on: Boolean) {
+        handsFree = on
+        ctx.getSharedPreferences("voice", Context.MODE_PRIVATE).edit().putBoolean("hf", on).apply()
+        if (!on) { voice.stop(); return }
+        if (!hasMic()) { pendingListen = false; requestMic?.invoke(); return }
+        if (foreground) voice.startContinuous()
+    }
+
+    fun onMicResult(granted: Boolean) {
+        if (!granted) { handsFree = false; toast("Sin permiso de micrófono no se puede usar la voz"); return }
+        if (pendingListen) { pendingListen = false; voice.listenOnce() }
+        else if (handsFree && foreground) voice.startContinuous()
+    }
+
+    fun onForeground(fg: Boolean) {
+        foreground = fg
+        if (fg && handsFree && hasMic()) voice.startContinuous()
+        else if (!fg) voice.stop()
+    }
+
+    private fun voiceAction(a: String, q: String): String? = when (a) {
+        "next" -> { conn.next(); "Siguiente" }
+        "prev" -> { conn.prev(); "Anterior" }
+        "pause" -> { conn.pause(); "Pausa" }
+        "play" -> { conn.play(); "Reproduciendo" }
+        "shuffle" -> { conn.toggleShuffle(); "Aleatorio" }
+        "repeat" -> { conn.cycleRepeat(); "Repetir" }
+        "fav" -> {
+            val id = conn.state.value.mediaId
+            if (id >= 0) { Store.toggleFav(id); "Favorita" } else null
+        }
+        "search" -> {
+            val words = Voice.norm(q).split(" ").filter { it.length > 1 }
+            val songs = Library.songs
+            var best = -1; var bestScore = 0
+            if (words.isNotEmpty()) for ((i, sg) in songs.withIndex()) {
+                val hay = Voice.norm(sg.title + " " + sg.artist + " " + sg.album)
+                val sc = words.count { hay.contains(it) }
+                if (sc > bestScore) { bestScore = sc; best = i }
+            }
+            if (best >= 0 && bestScore * 2 >= words.size) {
+                conn.playQueue(songs, best); "Reproduciendo: ${songs[best].title}"
+            } else "No encontré «$q»"
+        }
+        else -> null
+    }
 
     // ---------- navegación ----------
     val current: Route? get() { routeTick; return route.lastOrNull() }

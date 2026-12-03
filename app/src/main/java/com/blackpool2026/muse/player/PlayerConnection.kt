@@ -138,6 +138,13 @@ class PlayerConnection(private val ctx: Context) {
         }
     }
 
+    fun pause() { controller?.pause() }
+    fun play() {
+        val c = controller ?: return
+        if (c.mediaItemCount == 0) { PlaybackService.instance?.playWhenReady(); return }
+        c.prepare(); c.play()
+    }
+    fun isPlaying(): Boolean = controller?.isPlaying == true
     fun next() { controller?.seekToNextMediaItem() }
     fun prev() {
         val c = controller ?: return

@@ -118,6 +118,7 @@ fun StatsScreen(vm: MuseViewModel) {
                     }
                 }
             }
+            item { BatteryCard() }
             if (topSongs.isEmpty()) {
                 item {
                     MText(
@@ -139,6 +140,39 @@ fun StatsScreen(vm: MuseViewModel) {
                     item(key = "album$i") { RankRow(i + 1, null, e.first, "", e.second) }
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun BatteryCard() {
+    val t = LocalMuse.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val rate = remember { com.blackpool2026.muse.player.BatteryStats.ratePerHour(ctx) }
+    val hrs = remember { com.blackpool2026.muse.player.BatteryStats.measuredHours(ctx) }
+    Column(
+        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp)).background(t.card)
+            .border(1.dp, t.stroke, RoundedCornerShape(16.dp)).padding(14.dp)
+    ) {
+        MText("Consumo de batería", 15, FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        if (rate == null) {
+            MText(
+                "Midiendo… Muse calcula su consumo comparando la batería al empezar y al pausar (sesiones de más de 15 min, sin cargador). " +
+                    "Llevas %.1f h medidas; hacen falta unos 45 min.".format(hrs),
+                13, color = t.textDim, maxLines = 6
+            )
+        } else {
+            val verdict = when { rate < 3f -> "Bajo"; rate < 6f -> "Normal"; else -> "Alto" }
+            MText("%.1f %% por hora · %s".format(rate, verdict), 20, FontWeight.Bold, t.accent)
+            Spacer(Modifier.height(4.dp))
+            MText(
+                if (rate < 6f) "Muse gasta poca batería. Ya ahorra solo: el reloj interno se frena con la pantalla apagada o en pausa y la barra de progreso no se actualiza en segundo plano."
+                else "Es un consumo alto. Baja la amplificación (+30 dB trabaja más el procesador), apaga el control por voz manos libres y mantén la pantalla apagada mientras suena.",
+                13, color = t.textDim, maxLines = 6
+            )
         }
     }
 }

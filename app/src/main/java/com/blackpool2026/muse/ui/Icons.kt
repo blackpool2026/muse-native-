@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
  */
 enum class I(val d: String, val fill: Boolean = false) {
     // ── transporte (rellenos, esquinas redondeadas)
+    Mic("M12,2a3,3 0 0 0 -3,3v6a3,3 0 0 0 6,0V5a3,3 0 0 0 -3,-3z M19,11a7,7 0 0 1 -14,0 M12,18v4"),
     Play("M7,4.5L19.5,12L7,19.5Z", true),
     Pause("M7,4.5h3v15H7z M14,4.5h3v15h-3z", true),
     Next("M6,5L16,12L6,19Z M19,5L19,19", true),

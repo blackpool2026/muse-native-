@@ -209,8 +209,9 @@ fun rememberPosition(vm: MuseViewModel, ui: PlayerUi): State<Long> {
     LaunchedEffect(ui.playing, ui.mediaId) {
         s.value = vm.conn.position()
         while (ui.playing) {
-            delay(400)
-            s.value = vm.conn.position()
+            // Con la pantalla apagada o la app en segundo plano no se actualiza (ahorra batería).
+            delay(if (vm.foreground) 400 else 2000)
+            if (vm.foreground) s.value = vm.conn.position()
         }
     }
     return s
