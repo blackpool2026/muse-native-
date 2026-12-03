@@ -116,7 +116,11 @@ class MuseViewModel(app: Application) : AndroidViewModel(app) {
     var requestMic: (() -> Unit)? = null
     private var pendingListen = false
 
-    val voice = Voice(app, { listening = it }, { a, q -> voiceAction(a, q) }, { toast(it) })
+    val voice = Voice(app, { on ->
+        listening = on
+        if (on) com.blackpool2026.muse.player.PlaybackService.ignoreFocus(true)
+        else if (!voice.isContinuous()) com.blackpool2026.muse.player.PlaybackService.ignoreFocus(false)
+    }, { a, q -> voiceAction(a, q) }, { toast(it) })
 
     fun hasMic() = androidx.core.content.ContextCompat.checkSelfPermission(
         ctx, android.Manifest.permission.RECORD_AUDIO

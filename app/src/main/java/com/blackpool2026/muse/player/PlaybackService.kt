@@ -57,6 +57,20 @@ class PlaybackService : MediaSessionService() {
         /** true = se detendrá al terminar la canción actual. */
         val sleepTrack = MutableStateFlow(false)
 
+        private val MUSIC_ATTRS = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .build()
+
+        /**
+         * Mientras se escucha por voz, el reconocedor pide el foco de audio y ExoPlayer pausaba la música
+         * (y la reanudaba al soltarlo). Con esto se ignora el foco durante la escucha para que la música
+         * siga igual; solo cambia con una orden.
+         */
+        fun ignoreFocus(on: Boolean) {
+            try { instance?.player?.setAudioAttributes(MUSIC_ATTRS, !on) } catch (_: Throwable) {}
+        }
+
         /** minutes: 0 = desactivar, -1 = al terminar la canción, >0 = en esos minutos. */
         fun setSleep(minutes: Int) {
             instance?.player?.volume = 1f

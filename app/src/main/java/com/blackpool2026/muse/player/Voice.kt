@@ -28,6 +28,8 @@ class Voice(
     private var running = false
     private var fails = 0
 
+    fun isContinuous(): Boolean = continuous
+
     fun available(): Boolean = SpeechRecognizer.isRecognitionAvailable(ctx)
 
     /** Escucha una sola orden. */
