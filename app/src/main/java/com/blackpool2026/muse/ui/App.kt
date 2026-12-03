@@ -210,7 +210,7 @@ fun rememberPosition(vm: MuseViewModel, ui: PlayerUi): State<Long> {
         s.value = vm.conn.position()
         while (ui.playing) {
             // Con la pantalla apagada o la app en segundo plano no se actualiza (ahorra batería).
-            delay(if (vm.foreground) 400 else 2000)
+            delay(if (vm.foreground) 400L else 2000L)
             if (vm.foreground) s.value = vm.conn.position()
         }
     }
