@@ -2,7 +2,7 @@
   "name": "muse-desktop",
   "productName": "Muse",
   "version": "1.0.0",
-  "description": "Muse - reproductor de música para Windows",
+  "description": "Muse - reproductor de m\u00fasica para Windows",
   "author": "blackpool2026",
   "main": "main.js",
   "scripts": {
@@ -19,11 +19,23 @@
   "build": {
     "appId": "com.blackpool2026.muse.desktop",
     "productName": "Muse",
-    "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["main.js", "preload.js", "renderer/**/*", "package.json"],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**/*",
+      "package.json",
+      "build/icon.ico"
+    ],
     "win": {
-      "target": ["nsis", "portable"],
-      "icon": "build/icon.png"
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": false,
@@ -32,6 +44,8 @@
       "createStartMenuShortcut": true,
       "artifactName": "Muse-Setup-${version}.${ext}"
     },
-    "portable": { "artifactName": "Muse-Portable-${version}.${ext}" }
+    "portable": {
+      "artifactName": "Muse-Portable-${version}.${ext}"
+    }
   }
 }

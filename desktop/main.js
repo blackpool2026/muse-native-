@@ -16,6 +16,7 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'muse-file', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true, bypassCSP: true } }
 ]);
 
+app.disableHardwareAcceleration();
 app.commandLine.appendSwitch('enable-features', 'HardwareMediaKeyHandling,MediaSessionService');
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
@@ -152,6 +153,8 @@ function createWindow() {
   });
   if (b.max) win.maximize();
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.webContents.on('before-input-event', (e, i) => { if (i.type === 'keyDown' && (i.key === 'F12' || (i.control && i.shift && i.key.toLowerCase() === 'i'))) win.webContents.toggleDevTools(); });
+  win.webContents.on('render-process-gone', () => { try { win.reload(); } catch (_) {} });
   const keep = () => {
     if (!win) return;
     store.bounds = { ...win.getNormalBounds(), max: win.isMaximized() };
