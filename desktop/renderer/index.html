@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob: file:; media-src 'self' file: blob: muse-file:; style-src 'self' 'unsafe-inline'; script-src 'self' file: blob:; worker-src 'self' blob:; connect-src 'self' file: blob: muse-file:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Muse</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <aside id="side"></aside>
+  <main id="main">
+    <header id="top"></header>
+    <div id="progress" class="hidden"><div></div><span></span></div>
+    <section id="view"></section>
+  </main>
+  <footer id="bar"></footer>
+  <aside id="queue" class="hidden"></aside>
+</div>
+<div id="menu" class="hidden"></div>
+<div id="modal" class="hidden"></div>
+<div id="toast" class="hidden"></div>
+<script src="themes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
