@@ -33,7 +33,11 @@ data class Settings(
     val onboarded: Boolean = false,
     /** 0 = automático según el fondo, 1 = texto claro, 2 = texto oscuro. */
     val textMode: Int = 0,
-    val tutorialSeen: Set<String> = emptySet()
+    val tutorialSeen: Set<String> = emptySet(),
+    /** Efectos visuales: 0 = automático, 1 = reducidos, 2 = completos. */
+    val fxMode: Int = 0,
+    /** Fondo con los colores de la portada moviéndose despacio. */
+    val liveBg: Boolean = true
 )
 
 data class Snap(val ids: List<Long>, val index: Int, val pos: Long, val shuffle: Boolean, val repeat: Int)
@@ -276,6 +280,7 @@ object Store {
         put("onboarded", s.onboarded)
         put("textMode", s.textMode)
         put("tutorialSeen", JSONArray(s.tutorialSeen.toList()))
+        put("fxMode", s.fxMode); put("liveBg", s.liveBg)
     }
 
     private fun settingsFrom(j: JSONObject): Settings {
@@ -304,7 +309,9 @@ object Store {
             eqLevels = j.optJSONArray("eqLevels")?.let { a -> (0 until a.length()).map { a.getInt(it) } } ?: emptyList(),
             onboarded = j.optBoolean("onboarded", d.onboarded),
             textMode = j.optInt("textMode", d.textMode),
-            tutorialSeen = j.optJSONArray("tutorialSeen")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet()
+            tutorialSeen = j.optJSONArray("tutorialSeen")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet(),
+            fxMode = j.optInt("fxMode", d.fxMode),
+            liveBg = j.optBoolean("liveBg", d.liveBg)
         )
     }
 }

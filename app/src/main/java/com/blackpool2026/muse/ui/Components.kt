@@ -128,19 +128,18 @@ fun MText(
 @Composable
 fun IconBtn(icon: I, onClick: () -> Unit, tint: Color = LocalMuse.current.text, size: Dp = 24.dp, box: Dp = 44.dp) {
     Box(
-        Modifier.size(box).clip(CircleShape).clickable(onClick = onClick),
+        Modifier.size(box).bounceClick(onClick, CircleShape),
         contentAlignment = Alignment.Center
-    ) { Ic(icon, tint, size) }
+    ) { AnimIc(icon, tint, size) }
 }
 
 @Composable
 fun Pill(text: String, selected: Boolean, onClick: () -> Unit) {
     val t = LocalMuse.current
     Box(
-        Modifier.clip(RoundedCornerShape(50))
+        Modifier.bounceClick(onClick, RoundedCornerShape(50))
             .background(if (selected) t.accent else t.card)
             .border(1.dp, if (selected) t.accent else t.stroke, RoundedCornerShape(50))
-            .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) { MText(text, 13, FontWeight.Medium, if (selected) t.onAccent else t.text) }
 }
@@ -149,10 +148,9 @@ fun Pill(text: String, selected: Boolean, onClick: () -> Unit) {
 fun ActionButton(text: String, icon: I?, onClick: () -> Unit, filled: Boolean = true, modifier: Modifier = Modifier) {
     val t = LocalMuse.current
     Row(
-        modifier.clip(RoundedCornerShape(50))
+        modifier.bounceClick(onClick, RoundedCornerShape(50))
             .background(if (filled) t.accent else t.card)
             .border(1.dp, if (filled) t.accent else t.stroke, RoundedCornerShape(50))
-            .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
     ) {
@@ -248,12 +246,13 @@ fun PlayingBars(color: Color) {
 @Composable
 fun SongRow(
     song: Song, playing: Boolean, isPlayingNow: Boolean, selected: Boolean, selecting: Boolean,
-    fav: Boolean, onClick: () -> Unit, onLong: () -> Unit, menu: @Composable (dismiss: () -> Unit) -> Unit
+    fav: Boolean, onClick: () -> Unit, onLong: () -> Unit, menu: @Composable (dismiss: () -> Unit) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val t = LocalMuse.current
     var open by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth()
+        modifier.fillMaxWidth()
             .background(if (selected) t.accent.copy(alpha = 0.18f) else Color.Transparent)
             .combinedClickable(onClick = onClick, onLongClick = onLong)
             .padding(horizontal = 12.dp, vertical = 6.dp),

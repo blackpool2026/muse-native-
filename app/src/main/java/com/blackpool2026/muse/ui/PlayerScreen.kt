@@ -1,7 +1,9 @@
 package com.blackpool2026.muse.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
@@ -113,9 +115,9 @@ fun PlayerScreen(vm: MuseViewModel, ui: PlayerUi) {
                     if (ui.playing) 1f else 0.88f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow), label = "cover"
                 )
                 var dragX by remember { mutableFloatStateOf(0f) }
-                CoverImage(
-                    song, s,
-                    modifier = Modifier
+                Box(
+                    Modifier
+                        .size(s)
                         .graphicsLayer { scaleX = scale; scaleY = scale; translationX = dragX * 0.5f }
                         .shadow(22.dp, RoundedCornerShape(24.dp), ambientColor = t.accent, spotColor = t.accent)
                         .pointerInput(Unit) {
@@ -126,9 +128,13 @@ fun PlayerScreen(vm: MuseViewModel, ui: PlayerUi) {
                                 },
                                 onDragCancel = { dragX = 0f }
                             ) { change, amount -> change.consume(); dragX += amount }
-                        },
-                    shape = RoundedCornerShape(24.dp)
-                )
+                        }
+                ) {
+                    // Al cambiar de canción la portada se funde con la anterior en vez de saltar.
+                    Crossfade(targetState = song, animationSpec = tween(380), label = "cover") { sg ->
+                        CoverImage(sg, s, shape = RoundedCornerShape(24.dp))
+                    }
+                }
             }
             // título
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -167,9 +173,9 @@ fun PlayerScreen(vm: MuseViewModel, ui: PlayerUi) {
                 IconBtn(I.Shuffle, { vm.conn.toggleShuffle() }, if (ui.shuffle) t.accent else t.textDim, 26.dp, 48.dp)
                 IconBtn(I.Prev, { vm.conn.prev() }, size = 34.dp, box = 56.dp)
                 Box(
-                    Modifier.size(72.dp).clip(CircleShape).background(t.accent).clickable { vm.conn.toggle() },
+                    Modifier.size(72.dp).bounceClick({ vm.conn.toggle() }, CircleShape).background(t.accent),
                     contentAlignment = Alignment.Center
-                ) { Ic(if (ui.playing) I.Pause else I.Play, t.onAccent, 38.dp) }
+                ) { AnimIc(if (ui.playing) I.Pause else I.Play, t.onAccent, 38.dp) }
                 IconBtn(I.Next, { vm.conn.next() }, size = 34.dp, box = 56.dp)
                 IconBtn(
                     if (ui.repeat == 1) I.RepeatOne else I.Repeat, { vm.conn.cycleRepeat() },

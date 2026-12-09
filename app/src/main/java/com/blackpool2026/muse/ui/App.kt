@@ -14,9 +14,22 @@ import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +38,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -85,10 +101,12 @@ fun MuseRoot(vm: MuseViewModel, askPerm: () -> Unit, openSettings: () -> Unit) {
             surfaceContainer = bar, surfaceContainerHigh = bar, surfaceContainerHighest = bar
         )
     }
-    CompositionLocalProvider(LocalMuse provides t) {
+    val reduceFx = remember(st.fxMode) { resolveReduced(ctxRoot, st.fxMode) }
+    CompositionLocalProvider(LocalMuse provides t, LocalReduceFx provides reduceFx) {
         MaterialTheme(colorScheme = scheme) {
             Box(Modifier.fillMaxSize()) {
                 MuseBackground(t)
+                if (vm.hasPerm) LiveBackdrop(vm, t)
                 if (!vm.hasPerm) PermissionScreen(askPerm, openSettings) else MainContent(vm)
             }
         }
@@ -167,23 +185,65 @@ fun MainContent(vm: MuseViewModel) {
             vm.searchOpen -> { vm.searchOpen = false; vm.setQuery("") }
         }
     }
+    val wide = isWide()
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (route == null) HomeScreen(vm, ui)
-                else when (route) {
-                    Route.Settings, Route.Themes, Route.Eq, Route.FolderPicker, Route.Help, Route.Stats -> SettingsScreen(vm, route)
-                    else -> DetailScreen(vm, ui, route)
+        Row(Modifier.fillMaxSize()) {
+            if (wide) SideNav(vm)
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    AnimatedContent(
+                        targetState = route,
+                        modifier = Modifier.fillMaxSize(),
+                        transitionSpec = {
+                            val spr = spring<IntOffset>(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)
+                            if (targetState != null) {
+                                // Entrar a una pantalla: llega desde la derecha y la anterior se aparta un poco.
+                                (slideInHorizontally(spr) { w -> w / 4 } + fadeIn(tween(260))) togetherWith
+                                    (slideOutHorizontally(spr) { w -> -w / 8 } + fadeOut(tween(160)))
+                            } else {
+                                // Volver: la pantalla actual sale hacia la derecha.
+                                (slideInHorizontally(spr) { w -> -w / 8 } + fadeIn(tween(260))) togetherWith
+                                    (slideOutHorizontally(spr) { w -> w / 4 } + fadeOut(tween(160)))
+                            }
+                        },
+                        label = "route"
+                    ) { r ->
+                        if (r == null) HomeScreen(vm, ui)
+                        else when (r) {
+                            Route.Settings, Route.Themes, Route.Eq, Route.FolderPicker, Route.Help, Route.Stats -> SettingsScreen(vm, r)
+                            else -> DetailScreen(vm, ui, r)
+                        }
+                    }
+                }
+                if (wide) DesktopPlayerBar(vm, ui) else MiniPlayer(vm, ui)
+                if (!wide) {
+                    if (route == null) BottomNav(vm) else Spacer(Modifier.navigationBarsPadding())
                 }
             }
-            MiniPlayer(vm, ui)
-            if (route == null) BottomNav(vm) else Spacer(Modifier.navigationBarsPadding())
         }
         AnimatedVisibility(
             visible = vm.playerOpen,
-            enter = slideInVertically { it },
-            exit = slideOutVertically { it }
-        ) { PlayerScreen(vm, ui) }
+            enter = slideInVertically(
+                spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)
+            ) { it } + fadeIn(tween(220)),
+            exit = slideOutVertically(
+                spring(dampingRatio = 0.95f, stiffness = Spring.StiffnessMedium, visibilityThreshold = IntOffset.VisibilityThreshold)
+            ) { it } + fadeOut(tween(180))
+        ) {
+            if (wide) {
+                // En pantalla ancha el reproductor grande es una ventana centrada sobre un fondo atenuado.
+                Box(
+                    Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f))
+                        .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { vm.playerOpen = false },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        Modifier.widthIn(max = 620.dp).fillMaxHeight()
+                            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { }
+                    ) { PlayerScreen(vm, ui) }
+                }
+            } else PlayerScreen(vm, ui)
+        }
         val ids = vm.pickerIds
         if (ids != null) PlaylistPicker(vm, ids)
         if (vm.coverTargets != null) {
@@ -256,12 +316,16 @@ fun BottomNav(vm: MuseViewModel) {
     Row(Modifier.fillMaxWidth().background(t.bar).navigationBarsPadding().padding(vertical = 6.dp)) {
         items.forEach { (icon, label, idx) ->
             val sel = vm.tab == idx
+            val tint by animateColorAsState(if (sel) t.accent else t.textDim, tween(260), label = "navTint")
+            val pop by animateFloatAsState(
+                if (sel) 1.18f else 1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium), label = "navPop"
+            )
             Column(
-                Modifier.weight(1f).clickable { vm.tab = idx; vm.clearSelection() }.padding(vertical = 4.dp),
+                Modifier.weight(1f).bounceClick({ vm.tab = idx; vm.clearSelection() }).padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Ic(icon, if (sel) t.accent else t.textDim, 24.dp)
-                MText(label, 11, if (sel) FontWeight.Bold else FontWeight.Normal, if (sel) t.accent else t.textDim)
+                Box(Modifier.graphicsLayer { scaleX = pop; scaleY = pop }) { Ic(icon, tint, 24.dp) }
+                MText(label, 11, if (sel) FontWeight.Bold else FontWeight.Normal, tint)
             }
         }
     }

@@ -108,6 +108,12 @@ fun SettingsMain(vm: MuseViewModel) {
         vm.update { it.copy(textMode = i) }; textDlg = false
     }
 
+    var fxDlg by remember { mutableStateOf(false) }
+    val fxOpts = listOf("Automático (según tu teléfono)", "Reducidos (ahorra batería)", "Completos")
+    if (fxDlg) ChoiceDialog("Efectos visuales", fxOpts, s.fxMode, { fxDlg = false }) { i ->
+        vm.update { it.copy(fxMode = i) }; fxDlg = false
+    }
+
     var embedDlg by remember { mutableStateOf(false) }
     val coverCount = Covers.customIds().size
     if (embedDlg) MuseDialog("Guardar portadas en los archivos", { embedDlg = false }, "Guardar", {
@@ -132,6 +138,8 @@ fun SettingsMain(vm: MuseViewModel) {
             item { SectionTitle("Apariencia") }
             item { ListRow(I.Palette, "Temas", "Más de ${com.blackpool2026.muse.ui.Themes.all.size} temas por categoría") { vm.push(Route.Themes) } }
             item { ListRow(I.Info, "Color del texto", textOpts.getOrElse(s.textMode) { textOpts[0] }) { textDlg = true } }
+            item { ListRow(I.Palette, "Efectos visuales", fxOpts.getOrElse(s.fxMode) { fxOpts[0] } + " · animaciones, rebotes y fondo vivo") { fxDlg = true } }
+            item { SwitchRow("Fondo vivo", "Colores de la portada moviéndose despacio detrás de la app (no actúa con efectos reducidos)", s.liveBg) { on -> vm.update { it.copy(liveBg = on) } } }
             item { SectionTitle("Biblioteca") }
             item { ListRow(I.Folder, "Carpetas", "Elige de dónde leer la música") { vm.push(Route.FolderPicker) } }
             item { ListRow(I.Refresh, "Buscar música nueva", "${vm.songs.size} canciones en la biblioteca") { vm.scan(false); vm.toast("Buscando música…") } }

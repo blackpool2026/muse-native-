@@ -1,5 +1,15 @@
 package com.blackpool2026.muse.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -86,21 +96,37 @@ fun HomeScreen(vm: MuseViewModel, ui: PlayerUi) {
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
             )
         }
-        if (vm.selection.isEmpty() && !vm.searchOpen && vm.songs.isNotEmpty()) ResumeCard(vm, ui)
         if (vm.selection.isEmpty() && !vm.searchOpen && vm.songs.isNotEmpty()) BatteryHint()
         if (vm.tab == 0 && vm.selection.isEmpty() && !vm.searchOpen && vm.songs.isNotEmpty()) QuickMixes(vm)
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            when (vm.tab) {
-                0 -> if (vm.songs.isEmpty()) LibraryEmpty(vm)
-                else if (vm.visible.isEmpty()) EmptyState(I.Search, "Sin resultados", "No hay canciones que coincidan con la búsqueda.")
-                else SongListView(vm, ui, vm.visible, header = {
-                    ActionRow(vm, vm.visible)
-                })
-                1 -> AlbumsTab(vm)
-                2 -> ArtistsTab(vm)
-                3 -> PlaylistsTab(vm)
-                else -> if (favList.isEmpty()) EmptyState(I.Heart, "Sin favoritas", "Toca el corazón en el reproductor para marcar canciones.")
-                else SongListView(vm, ui, favList, header = { ActionRow(vm, favList) })
+            AnimatedContent(
+                targetState = vm.tab,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = {
+                    val dir = if (targetState > initialState) 1 else -1
+                    (slideInHorizontally(
+                        animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)
+                    ) { w -> dir * w / 6 } + fadeIn(tween(240))) togetherWith
+                        (slideOutHorizontally(
+                            animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)
+                        ) { w -> -dir * w / 6 } + fadeOut(tween(140)))
+                },
+                label = "tabs"
+            ) { tab ->
+                Box(Modifier.fillMaxSize()) {
+                    when (tab) {
+                        0 -> if (vm.songs.isEmpty()) LibraryEmpty(vm)
+                        else if (vm.visible.isEmpty()) EmptyState(I.Search, "Sin resultados", "No hay canciones que coincidan con la búsqueda.")
+                        else SongListView(vm, ui, vm.visible, header = {
+                            ActionRow(vm, vm.visible)
+                        })
+                        1 -> AlbumsTab(vm)
+                        2 -> ArtistsTab(vm)
+                        3 -> PlaylistsTab(vm)
+                        else -> if (favList.isEmpty()) EmptyState(I.Heart, "Sin favoritas", "Toca el corazón en el reproductor para marcar canciones.")
+                        else SongListView(vm, ui, favList, header = { ActionRow(vm, favList) })
+                    }
+                }
             }
         }
     }
@@ -194,7 +220,7 @@ fun HomeTop(vm: MuseViewModel) {
     val count = when (vm.tab) {
         0 -> vm.songs.size; 1 -> vm.albums.size; 2 -> vm.artists.size; 3 -> vm.playlists.size; else -> vm.favorites.size
     }
-    TopBar("${TAB_TITLES[vm.tab]}  ·  $count", null) {
+    TopBar(if (vm.tab == 0) TAB_TITLES[0] else "${TAB_TITLES[vm.tab]}  ·  $count", null) {
         if (vm.tab == 0) IconBtn(I.Search, {
             vm.searchOpen = !vm.searchOpen
             if (!vm.searchOpen) vm.setQuery("")
@@ -213,7 +239,8 @@ fun HomeTop(vm: MuseViewModel) {
                 }
             }
         }
-        if (vm.tab == 0) IconBtn(I.Grid, { vm.update { it.copy(grid = !it.grid) } })
+        // El icono muestra lo que se obtiene al tocarlo: en lista aparece la cuadrícula y en cuadrícula, la lista.
+        if (vm.tab == 0) IconBtn(if (s.grid) I.Queue else I.Grid, { vm.update { it.copy(grid = !it.grid) } })
         Box {
             IconBtn(I.More, { moreOpen = true })
             DropdownMenu(moreOpen, { moreOpen = false }) {
@@ -256,10 +283,10 @@ fun ActionRow(vm: MuseViewModel, list: List<Song>) {
     val total = list.sumOf { it.durationMs }
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         ActionButton("Reproducir", I.Play, { vm.play(list, 0) })
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(6.dp))
         ActionButton("Aleatorio", I.Shuffle, { vm.playShuffle(list) }, filled = false)
         Spacer(Modifier.weight(1f))
-        MText("${list.size} · ${fmtTime(total)}", 12, color = LocalMuse.current.textDim)
+        MText(if (total >= 3_600_000L) "${list.size} · ${total / 3_600_000L} h" else "${list.size} · ${fmtTime(total)}", 12, color = LocalMuse.current.textDim)
     }
 }
 
@@ -293,7 +320,8 @@ fun SongListView(
                     SongCard(
                         song, ui.mediaId == song.id, vm.selection.contains(song.id),
                         onClick = { if (selecting) vm.toggleSelect(song.id) else vm.play(list, i) },
-                        onLong = { vm.toggleSelect(song.id) }
+                        onLong = { vm.toggleSelect(song.id) },
+                        modifier = Modifier.appear(i)
                     )
                 }
             }
@@ -313,7 +341,8 @@ fun SongListView(
                         fav = vm.favorites.contains(song.id),
                         onClick = { if (selecting) vm.toggleSelect(song.id) else vm.play(list, i) },
                         onLong = { vm.toggleSelect(song.id) },
-                        menu = { dismiss -> SongMenu(vm, song, playlist, i, list.size, dismiss) }
+                        menu = { dismiss -> SongMenu(vm, song, playlist, i, list.size, dismiss) },
+                        modifier = Modifier.appear(i)
                     )
                 }
             }
