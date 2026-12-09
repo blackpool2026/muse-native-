@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.provider.Settings as AndroidSettings
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -51,6 +52,25 @@ class MainActivity : ComponentActivity() {
         try { contentResolver.unregisterContentObserver(observer) } catch (_: Throwable) {}
         handler.removeCallbacks(rescan)
         super.onStop()
+    }
+
+    /** Atajos de teclado (PC / Chromebook / teclado Bluetooth). */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (vm.searchOpen || vm.tagEditSongs != null || event.repeatCount > 0) return super.onKeyDown(keyCode, event)
+        val ctrl = event.isCtrlPressed || event.isAltPressed
+        when (keyCode) {
+            KeyEvent.KEYCODE_SPACE -> { vm.conn.toggle(); return true }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (ctrl) { vm.conn.next(); return true }
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (ctrl) { vm.conn.prev(); return true }
+            KeyEvent.KEYCODE_S -> if (ctrl) { vm.conn.toggleShuffle(); return true }
+            KeyEvent.KEYCODE_F -> if (ctrl) {
+                while (vm.pop()) { }
+                vm.tab = 0; vm.searchOpen = true
+                return true
+            }
+            KeyEvent.KEYCODE_ESCAPE -> { onBackPressedDispatcher.onBackPressed(); return true }
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     override fun onResume() {
