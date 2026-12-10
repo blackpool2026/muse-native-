@@ -217,11 +217,11 @@ fun MainContent(vm: MuseViewModel) {
                             else -> DetailScreen(vm, ui, r)
                         }
                     }
-                    if (!wide && vm.settings.miniStyle == 1) MiniBubble(vm, ui)
+                    if (!wide && vm.settings.miniStyle == 0) MiniBubble(vm, ui)
                 }
                 if (wide) DesktopPlayerBar(vm, ui)
                 if (!wide) {
-                    if (vm.settings.miniStyle == 0) MiniPlayer(vm, ui)
+                    if (vm.settings.miniStyle == 1) MiniPlayer(vm, ui)
                     if (route == null) BottomNav(vm) else Spacer(Modifier.navigationBarsPadding())
                 }
             }
@@ -294,10 +294,12 @@ fun MiniPlayer(vm: MuseViewModel, ui: PlayerUi) {
     Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp)) {
         Column(
             Modifier.fillMaxWidth().clip(shape)
-                .background(t.bar.copy(alpha = 0.94f))
+                .background(t.bar)
                 .border(1.dp, t.stroke, shape)
                 .bounceClick({ vm.playerOpen = true }, shape)
         ) {
+            Box {
+            CoverBackdrop(song, Modifier.matchParentSize(), 0.5f)
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -311,6 +313,7 @@ fun MiniPlayer(vm: MuseViewModel, ui: PlayerUi) {
                 IconBtn(I.Prev, { vm.conn.prev() })
                 IconBtn(if (ui.playing) I.Pause else I.Play, { vm.conn.toggle() }, t.accent, 30.dp, 48.dp)
                 IconBtn(I.Next, { vm.conn.next() })
+            }
             }
             Box(Modifier.fillMaxWidth().height(3.dp).background(t.stroke)) {
                 Box(Modifier.fillMaxWidth(frac).height(3.dp).background(t.accent))

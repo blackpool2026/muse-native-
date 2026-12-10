@@ -38,7 +38,7 @@ data class Settings(
     val fxMode: Int = 0,
     /** Fondo con los colores de la portada moviéndose despacio. */
     val liveBg: Boolean = true,
-    /** Mini reproductor en el teléfono: 0 = barra, 1 = burbuja. */
+    /** Mini reproductor en el teléfono: 0 = burbuja, 1 = barra. */
     val miniStyle: Int = 0
 )
 

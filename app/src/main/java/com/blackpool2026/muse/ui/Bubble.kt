@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -85,6 +86,16 @@ fun MiniBubble(vm: MuseViewModel, ui: PlayerUi) {
     LaunchedEffect(expanded, tick) { if (expanded) { delay(4500); expanded = false } }
     LaunchedEffect(vm.playerOpen) { if (vm.playerOpen) expanded = false }
 
+    // En reposo (pausada unos segundos o recién abierta la app) la burbuja se encoge y se esconde a medias en el borde.
+    var rest by remember { mutableStateOf(!ui.playing) }
+    LaunchedEffect(ui.playing, expanded, tick) {
+        if (ui.playing) rest = false
+        else if (!expanded) { delay(6000); rest = true }
+    }
+    val restF by animateFloatAsState(
+        if (rest && !expanded) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow), label = "rest"
+    )
+
     val rot = remember { Animatable(0f) }
     LaunchedEffect(ui.playing, reduce) {
         if (ui.playing && !reduce) {
@@ -113,7 +124,7 @@ fun MiniBubble(vm: MuseViewModel, ui: PlayerUi) {
             label = "bubble"
         ) { open ->
             if (open) {
-                Row(
+                Box(
                     Modifier
                         .offset { IntOffset(0, (fy.value * spanY + mPx).roundToInt()) }
                         .padding(horizontal = 12.dp)
@@ -123,9 +134,9 @@ fun MiniBubble(vm: MuseViewModel, ui: PlayerUi) {
                         .clip(RoundedCornerShape(30.dp))
                         .background(t.bar)
                         .border(1.dp, t.stroke, RoundedCornerShape(30.dp))
-                        .padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                CoverBackdrop(song, Modifier.matchParentSize(), 0.5f)
+                Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.clickable { vm.playerOpen = true }) { RingCover(song, 50.dp, frac, ui.playing) { 0f } }
                     Column(Modifier.weight(1f).clickable { vm.playerOpen = true }.padding(horizontal = 10.dp)) {
                         MText(song.title, 14, FontWeight.SemiBold)
@@ -135,16 +146,24 @@ fun MiniBubble(vm: MuseViewModel, ui: PlayerUi) {
                     IconBtn(if (ui.playing) I.Pause else I.Play, { vm.conn.toggle(); tick++ }, t.accent, 30.dp, 48.dp)
                     IconBtn(I.Next, { vm.conn.next(); tick++ })
                 }
+                }
             } else {
                 Box(
                     Modifier
                         .offset { IntOffset((fx.value * spanX + mPx).roundToInt(), (fy.value * spanY + mPx).roundToInt()) }
+                        .graphicsLayer {
+                            val r = if (reduce) (if (rest) 1f else 0f) else restF
+                            scaleX = 1f - 0.35f * r; scaleY = scaleX
+                            alpha = 1f - 0.55f * r
+                            translationX = (if (fx.value > 0.5f) 1f else -1f) * r * (sizePx * 0.42f + mPx)
+                        }
                         .shadow(10.dp, CircleShape, ambientColor = t.accent, spotColor = t.accent)
                         .pointerInput(Unit) {
-                            detectTapGestures(onTap = { expanded = true }, onLongPress = { vm.playerOpen = true })
+                            detectTapGestures(onTap = { rest = false; expanded = true }, onLongPress = { rest = false; vm.playerOpen = true })
                         }
                         .pointerInput(Unit) {
                             detectDragGestures(
+                                onDragStart = { rest = false },
                                 onDragEnd = {
                                     scope.launch {
                                         fx.animateTo(

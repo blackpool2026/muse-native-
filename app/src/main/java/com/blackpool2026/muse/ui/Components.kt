@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -212,6 +213,25 @@ fun CoverImage(song: Song?, size: Dp, modifier: Modifier = Modifier, shape: Shap
         } else {
             Placeholder(song?.title ?: "muse", size)
         }
+    }
+}
+
+/** Portada ampliada y difuminada para usar de fondo, con un velo oscuro para que se lea el texto encima. */
+@Composable
+fun CoverBackdrop(song: Song?, modifier: Modifier = Modifier, dim: Float = 0.55f) {
+    val ctx = LocalContext.current
+    val key = song?.coverKey
+    val rev = Covers.customRev
+    var bmp by remember(key, rev) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(key, rev) {
+        if (song != null) {
+            val b = withContext(CoverDispatcher) { Covers.get(ctx, song, 160) }
+            if (b != null) bmp = b.asImageBitmap()
+        }
+    }
+    Box(modifier.clip(RectangleShape)) {
+        bmp?.let { Image(it, null, Modifier.fillMaxSize().blur(18.dp), contentScale = ContentScale.Crop) }
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
     }
 }
 

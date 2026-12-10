@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -93,6 +94,7 @@ fun PlayerScreen(vm: MuseViewModel, ui: PlayerUi) {
         Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
     ) {
         MuseBackground(t)
+        CoverBackdrop(song, Modifier.fillMaxSize(), 0.35f)
         LiveBackdrop(vm, t)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(t.accent.copy(alpha = 0.22f), Color.Transparent))))
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp)) {
@@ -118,7 +120,7 @@ fun PlayerScreen(vm: MuseViewModel, ui: PlayerUi) {
             // portada
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
                 // Carrusel de portadas: la actual al centro y las vecinas inclinadas a los lados. Deslizar cambia de canción.
-                val s = (maxWidth * 0.68f).coerceAtMost(maxHeight - 56.dp)
+                val s = (maxWidth * 0.78f).coerceAtMost(maxHeight)
                 val side = (maxWidth - s) / 2
                 val scale by animateFloatAsState(
                     if (ui.playing) 1f else 0.9f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow), label = "cover"
@@ -139,41 +141,26 @@ fun PlayerScreen(vm: MuseViewModel, ui: PlayerUi) {
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(horizontal = side),
                     pageSize = PageSize.Fixed(s),
+                    pageSpacing = -(s * 0.12f),
                     verticalAlignment = Alignment.CenterVertically
                 ) { page ->
                     val songP = Library.byId[ui.queue.getOrNull(page) ?: -1L]
-                    val cardShape = RoundedCornerShape(26.dp)
-                    Column(
+                    val cardShape = RoundedCornerShape(28.dp)
+                    Box(
                         Modifier
-                            .width(s)
+                            .size(s)
+                            .zIndex(1f - kotlin.math.abs((page - pager.currentPage) - pager.currentPageOffsetFraction).coerceAtMost(1f))
                             .graphicsLayer {
                                 val delta = (page - pager.currentPage) - pager.currentPageOffsetFraction
                                 val a = kotlin.math.abs(delta).coerceAtMost(1f)
-                                val sc = (0.8f + 0.2f * (1f - a)) * (if (page == pager.currentPage) scale else 1f)
+                                val sc = (0.78f + 0.22f * (1f - a)) * (if (page == pager.currentPage) scale else 1f)
                                 scaleX = sc; scaleY = sc
-                                alpha = 0.55f + 0.45f * (1f - a)
-                                rotationY = -delta.coerceIn(-1f, 1f) * 22f
+                                alpha = 0.6f + 0.4f * (1f - a)
+                                rotationY = -delta.coerceIn(-1f, 1f) * 28f
                                 cameraDistance = 14f * density
                             }
-                            .shadow(16.dp, cardShape, ambientColor = t.accent, spotColor = t.accent)
-                            .clip(cardShape)
-                            .background(Color.White.copy(alpha = 0.10f))
-                            .border(1.dp, Color.White.copy(alpha = 0.22f), cardShape)
-                            .padding(8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        CoverImage(songP, s - 16.dp, shape = RoundedCornerShape(20.dp))
-                        Column(
-                            Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp).graphicsLayer {
-                                // el título de la tarjeta central se oculta porque ya aparece debajo
-                                alpha = kotlin.math.abs((page - pager.currentPage) - pager.currentPageOffsetFraction).coerceAtMost(1f)
-                            },
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            MText(songP?.title ?: "", 12, FontWeight.SemiBold, maxLines = 1)
-                            MText(songP?.artist ?: "", 10, color = t.textDim, maxLines = 1)
-                        }
-                    }
+                            .shadow(18.dp, cardShape, ambientColor = t.accent, spotColor = t.accent)
+                    ) { CoverImage(songP, s, shape = cardShape) }
                 }
             }
             // título

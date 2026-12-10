@@ -111,7 +111,7 @@ fun SettingsMain(vm: MuseViewModel) {
     var fxDlg by remember { mutableStateOf(false) }
     val fxOpts = listOf("Automático (según tu teléfono)", "Reducidos (ahorra batería)", "Completos")
     var miniDlg by remember { mutableStateOf(false) }
-    val miniOpts = listOf("Barra de vidrio", "Burbuja flotante")
+    val miniOpts = listOf("Burbuja con anillo", "Barra de vidrio")
     if (miniDlg) ChoiceDialog("Mini reproductor", miniOpts, s.miniStyle, { miniDlg = false }) { i ->
         vm.update { it.copy(miniStyle = i) }; miniDlg = false
     }
