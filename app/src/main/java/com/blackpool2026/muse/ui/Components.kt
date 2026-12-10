@@ -218,19 +218,19 @@ fun CoverImage(song: Song?, size: Dp, modifier: Modifier = Modifier, shape: Shap
 
 /** Portada ampliada y difuminada para usar de fondo, con un velo oscuro para que se lea el texto encima. */
 @Composable
-fun CoverBackdrop(song: Song?, modifier: Modifier = Modifier, dim: Float = 0.55f) {
+fun CoverBackdrop(song: Song?, modifier: Modifier = Modifier, dim: Float = 0.55f, blurRadius: Dp = 18.dp, px: Int = 160) {
     val ctx = LocalContext.current
     val key = song?.coverKey
     val rev = Covers.customRev
     var bmp by remember(key, rev) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(key, rev) {
+    LaunchedEffect(key, rev, px) {
         if (song != null) {
-            val b = withContext(CoverDispatcher) { Covers.get(ctx, song, 160) }
+            val b = withContext(CoverDispatcher) { Covers.get(ctx, song, px) }
             if (b != null) bmp = b.asImageBitmap()
         }
     }
     Box(modifier.clip(RectangleShape)) {
-        bmp?.let { Image(it, null, Modifier.fillMaxSize().blur(18.dp), contentScale = ContentScale.Crop) }
+        bmp?.let { Image(it, null, Modifier.fillMaxSize().blur(blurRadius), contentScale = ContentScale.Crop) }
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
     }
 }

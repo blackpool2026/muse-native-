@@ -216,6 +216,7 @@ fun QuickMixes(vm: MuseViewModel) {
 @Composable
 fun HomeTop(vm: MuseViewModel) {
     var sortOpen by remember { mutableStateOf(false) }
+    var viewOpen by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
     val s = vm.settings
     val count = when (vm.tab) {
@@ -266,7 +267,16 @@ fun HomeTop(vm: MuseViewModel) {
             }
         }
         // El icono muestra lo que se obtiene al tocarlo: en lista aparece la cuadrícula y en cuadrícula, la lista.
-        if (vm.tab == 0) IconBtn(if (s.grid) I.Queue else I.Grid, { vm.update { it.copy(grid = !it.grid) } }, box = 40.dp)
+        if (vm.tab == 0) Box {
+            IconBtn(I.Grid, { viewOpen = true }, box = 40.dp)
+            DropdownMenu(viewOpen, { viewOpen = false }) {
+                VIEW_NAMES.forEachIndexed { i, n ->
+                    MenuItem((if (s.viewMode == i) "✓  " else "     ") + n) {
+                        vm.update { it.copy(viewMode = i, grid = i == 1) }; viewOpen = false
+                    }
+                }
+            }
+        }
         Box {
             IconBtn(I.More, { moreOpen = true }, box = 40.dp)
             DropdownMenu(moreOpen, { moreOpen = false }) {
@@ -334,7 +344,10 @@ fun SongListView(
             else -> "${i + 1}"
         }
     }
-    if (vm.settings.grid && playlist == null) {
+    val mode = if (playlist == null) vm.settings.viewMode.let { if (it >= 5 && header != null) 0 else it } else 0
+    if (mode >= 2) {
+        AltSongViews(vm, ui, list, mode, lab, hdr, header)
+    } else if (mode == 1) {
         val gs = rememberLazyGridState()
         FastScrollBox(list.size, { gs.firstVisibleItemIndex }, { gs.scrollToItem(it) }, lab, Modifier.fillMaxSize(), offset = hdr) {
             LazyVerticalGrid(

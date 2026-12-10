@@ -19,6 +19,8 @@ data class Settings(
     val sortKey: String = "title",
     val sortAsc: Boolean = true,
     val grid: Boolean = false,
+    /** Estilo de la lista de canciones: 0 lista, 1 cuadrícula, 2 mosaico, 3 galería, 4 círculos, 5 carrusel. */
+    val viewMode: Int = 0,
     val minDurSec: Int = 30,
     val includeAll: Boolean = false,
     val folders: Set<String>? = null,
@@ -274,7 +276,7 @@ object Store {
         put("themeId", s.themeId)
         put("customBg1", s.customBg1); put("customBg2", s.customBg2); put("customAccent", s.customAccent)
         put("imgBlur", s.imgBlur); put("imgDim", s.imgDim.toDouble()); put("imgAccent", s.imgAccent); put("imgRev", s.imgRev)
-        put("sortKey", s.sortKey); put("sortAsc", s.sortAsc); put("grid", s.grid)
+        put("sortKey", s.sortKey); put("sortAsc", s.sortAsc); put("grid", s.grid); put("viewMode", s.viewMode)
         put("minDurSec", s.minDurSec); put("includeAll", s.includeAll)
         if (s.folders != null) put("folders", JSONArray(s.folders.toList()))
         put("boost", s.boost); put("bass", s.bass); put("surround", s.surround); put("skipSilence", s.skipSilence); put("speed", s.speed.toDouble())
@@ -299,6 +301,7 @@ object Store {
             sortKey = j.optString("sortKey", d.sortKey),
             sortAsc = j.optBoolean("sortAsc", d.sortAsc),
             grid = j.optBoolean("grid", d.grid),
+            viewMode = if (j.has("viewMode")) j.optInt("viewMode", 0) else if (j.optBoolean("grid", false)) 1 else 0,
             minDurSec = j.optInt("minDurSec", d.minDurSec),
             includeAll = j.optBoolean("includeAll", d.includeAll),
             folders = j.optJSONArray("folders")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() },
