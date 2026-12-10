@@ -10,6 +10,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -86,6 +92,7 @@ fun PlayerScreen(vm: MuseViewModel, ui: PlayerUi) {
         Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
     ) {
         MuseBackground(t)
+        LiveBackdrop(vm, t)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(t.accent.copy(alpha = 0.22f), Color.Transparent))))
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp)) {
             // barra superior
@@ -109,31 +116,45 @@ fun PlayerScreen(vm: MuseViewModel, ui: PlayerUi) {
             }
             // portada
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-                val s = maxWidth.coerceAtMost(maxHeight)
-                // La portada "respira": se agranda al sonar y se encoge al pausar. Deslizarla cambia de canción.
+                // Carrusel de portadas: la actual al centro y las vecinas inclinadas a los lados. Deslizar cambia de canción.
+                val s = (maxWidth * 0.72f).coerceAtMost(maxHeight)
+                val side = (maxWidth - s) / 2
                 val scale by animateFloatAsState(
-                    if (ui.playing) 1f else 0.88f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow), label = "cover"
+                    if (ui.playing) 1f else 0.9f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow), label = "cover"
                 )
-                var dragX by remember { mutableFloatStateOf(0f) }
-                Box(
-                    Modifier
-                        .size(s)
-                        .graphicsLayer { scaleX = scale; scaleY = scale; translationX = dragX * 0.5f }
-                        .shadow(22.dp, RoundedCornerShape(24.dp), ambientColor = t.accent, spotColor = t.accent)
-                        .pointerInput(Unit) {
-                            detectHorizontalDragGestures(
-                                onDragEnd = {
-                                    if (dragX > 140f) vm.conn.prev() else if (dragX < -140f) vm.conn.next()
-                                    dragX = 0f
-                                },
-                                onDragCancel = { dragX = 0f }
-                            ) { change, amount -> change.consume(); dragX += amount }
-                        }
-                ) {
-                    // Al cambiar de canción la portada se funde con la anterior en vez de saltar.
-                    Crossfade(targetState = song, animationSpec = tween(380), label = "cover") { sg ->
-                        CoverImage(sg, s, shape = RoundedCornerShape(24.dp))
+                val count = ui.queue.size.coerceAtLeast(1)
+                val pager = rememberPagerState(initialPage = ui.index.coerceIn(0, count - 1)) { count }
+                val uiNow by rememberUpdatedState(ui)
+                LaunchedEffect(ui.index, count) {
+                    if (ui.index in 0 until count && pager.currentPage != ui.index) pager.animateScrollToPage(ui.index)
+                }
+                LaunchedEffect(pager) {
+                    snapshotFlow { pager.settledPage }.collect { p ->
+                        if (uiNow.index >= 0 && p != uiNow.index && p < uiNow.queue.size) vm.conn.skipTo(p)
                     }
+                }
+                HorizontalPager(
+                    state = pager,
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = side),
+                    pageSize = PageSize.Fixed(s),
+                    verticalAlignment = Alignment.CenterVertically
+                ) { page ->
+                    val songP = Library.byId[ui.queue.getOrNull(page) ?: -1L]
+                    Box(
+                        Modifier
+                            .size(s)
+                            .graphicsLayer {
+                                val delta = (page - pager.currentPage) - pager.currentPageOffsetFraction
+                                val a = kotlin.math.abs(delta).coerceAtMost(1f)
+                                val sc = (0.8f + 0.2f * (1f - a)) * (if (page == pager.currentPage) scale else 1f)
+                                scaleX = sc; scaleY = sc
+                                alpha = 0.55f + 0.45f * (1f - a)
+                                rotationY = -delta.coerceIn(-1f, 1f) * 22f
+                                cameraDistance = 14f * density
+                            }
+                            .shadow(16.dp, RoundedCornerShape(24.dp), ambientColor = t.accent, spotColor = t.accent)
+                    ) { CoverImage(songP, s, shape = RoundedCornerShape(24.dp)) }
                 }
             }
             // título

@@ -64,13 +64,16 @@ import com.blackpool2026.muse.player.PlayerUi
 private val TAB_TITLES = listOf("Canciones", "Álbumes", "Artistas", "Listas", "Favoritas")
 
 @Composable
-fun TopBar(title: String, onBack: (() -> Unit)?, actions: @Composable () -> Unit = {}) {
+fun TopBar(title: String, onBack: (() -> Unit)?, subtitle: String? = null, actions: @Composable () -> Unit = {}) {
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (onBack != null) IconBtn(I.Back, onBack) else Spacer(Modifier.width(10.dp))
-        MText(title, 22, FontWeight.Bold, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            MText(title, 22, FontWeight.Bold)
+            if (subtitle != null) MText(subtitle, 12, color = LocalMuse.current.textDim)
+        }
         actions()
     }
 }
@@ -98,7 +101,6 @@ fun HomeScreen(vm: MuseViewModel, ui: PlayerUi) {
             )
         }
         if (vm.selection.isEmpty() && !vm.searchOpen && vm.songs.isNotEmpty()) BatteryHint()
-        if (vm.tab == 0 && vm.selection.isEmpty() && !vm.searchOpen && vm.songs.isNotEmpty()) QuickMixes(vm)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             AnimatedContent(
                 targetState = vm.tab,
@@ -118,14 +120,12 @@ fun HomeScreen(vm: MuseViewModel, ui: PlayerUi) {
                     when (tab) {
                         0 -> if (vm.songs.isEmpty()) LibraryEmpty(vm)
                         else if (vm.visible.isEmpty()) EmptyState(I.Search, "Sin resultados", "No hay canciones que coincidan con la búsqueda.")
-                        else SongListView(vm, ui, vm.visible, header = {
-                            ActionRow(vm, vm.visible)
-                        })
+                        else SongListView(vm, ui, vm.visible)
                         1 -> AlbumsTab(vm)
                         2 -> ArtistsTab(vm)
                         3 -> PlaylistsTab(vm)
                         else -> if (favList.isEmpty()) EmptyState(I.Heart, "Sin favoritas", "Toca el corazón en el reproductor para marcar canciones.")
-                        else SongListView(vm, ui, favList, header = { ActionRow(vm, favList) })
+                        else SongListView(vm, ui, favList)
                     }
                 }
             }
@@ -221,14 +221,39 @@ fun HomeTop(vm: MuseViewModel) {
     val count = when (vm.tab) {
         0 -> vm.songs.size; 1 -> vm.albums.size; 2 -> vm.artists.size; 3 -> vm.playlists.size; else -> vm.favorites.size
     }
-    TopBar(if (vm.tab == 0) TAB_TITLES[0] else "${TAB_TITLES[vm.tab]}  ·  $count", null) {
+    val shown = remember(vm.tab, vm.songs, vm.favorites, vm.settings, vm.plays, vm.visible) {
+        if (vm.tab == 4) vm.sortSongs(vm.songs.filter { vm.favorites.contains(it.id) }) else vm.visible
+    }
+    val totalMs = shown.sumOf { it.durationMs }
+    val sub = when (vm.tab) {
+        0, 4 -> "${shown.size} canciones" + (if (totalMs >= 3_600_000L) " · ${totalMs / 3_600_000L} h" else "")
+        1 -> "$count álbumes"
+        2 -> "$count artistas"
+        else -> "$count listas"
+    }
+    var playOpen by remember { mutableStateOf(false) }
+    TopBar(TAB_TITLES[vm.tab], null, sub) {
         if (vm.tab == 0) IconBtn(I.Search, {
             vm.searchOpen = !vm.searchOpen
             if (!vm.searchOpen) vm.setQuery("")
-        })
+        }, box = 40.dp)
         if (vm.tab == 0 || vm.tab == 4) {
             Box {
-                IconBtn(I.Sort, { sortOpen = true })
+                IconBtn(I.Spark, { playOpen = true }, box = 40.dp)
+                DropdownMenu(playOpen, { playOpen = false }) {
+                    MenuItem("▶  Reproducir") { playOpen = false; if (shown.isNotEmpty()) vm.play(shown, 0) }
+                    MenuItem("🔀  Aleatorio") { playOpen = false; if (shown.isNotEmpty()) vm.playShuffle(shown) }
+                    MenuItem("🧠  Mezcla inteligente") { playOpen = false; vm.mix("smart") }
+                    MenuItem("✨  Nunca escuchadas") { playOpen = false; vm.mix("new") }
+                    MenuItem("🕰  Redescubrir") { playOpen = false; vm.mix("old") }
+                    MenuItem("⚡  Cortas") { playOpen = false; vm.mix("short") }
+                    MenuItem("⭐  Favoritas") { playOpen = false; vm.mix("fav") }
+                }
+            }
+        }
+        if (vm.tab == 0 || vm.tab == 4) {
+            Box {
+                IconBtn(I.Sort, { sortOpen = true }, box = 40.dp)
                 DropdownMenu(sortOpen, { sortOpen = false }) {
                     listOf(
                         "title" to "Título", "artist" to "Artista", "album" to "Álbum",
@@ -241,9 +266,9 @@ fun HomeTop(vm: MuseViewModel) {
             }
         }
         // El icono muestra lo que se obtiene al tocarlo: en lista aparece la cuadrícula y en cuadrícula, la lista.
-        if (vm.tab == 0) IconBtn(if (s.grid) I.Queue else I.Grid, { vm.update { it.copy(grid = !it.grid) } })
+        if (vm.tab == 0) IconBtn(if (s.grid) I.Queue else I.Grid, { vm.update { it.copy(grid = !it.grid) } }, box = 40.dp)
         Box {
-            IconBtn(I.More, { moreOpen = true })
+            IconBtn(I.More, { moreOpen = true }, box = 40.dp)
             DropdownMenu(moreOpen, { moreOpen = false }) {
                 MenuItem("Buscar música nueva") { moreOpen = false; vm.scan(false); vm.toast("Buscando música…") }
                 MenuItem("Re-escanear todo") { moreOpen = false; vm.scan(true); vm.toast("Re-escaneando…") }
@@ -313,7 +338,7 @@ fun SongListView(
         val gs = rememberLazyGridState()
         FastScrollBox(list.size, { gs.firstVisibleItemIndex }, { gs.scrollToItem(it) }, lab, Modifier.fillMaxSize(), offset = hdr) {
             LazyVerticalGrid(
-                GridCells.Adaptive(130.dp), state = gs, contentPadding = PaddingValues(8.dp),
+                GridCells.Adaptive(130.dp), state = gs, contentPadding = PaddingValues(8.dp, 8.dp, 8.dp, 88.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
@@ -330,7 +355,7 @@ fun SongListView(
     } else {
         val ls = rememberLazyListState()
         FastScrollBox(list.size, { ls.firstVisibleItemIndex }, { ls.scrollToItem(it) }, lab, Modifier.fillMaxSize(), offset = hdr) {
-            LazyColumn(Modifier.fillMaxSize(), state = ls, contentPadding = PaddingValues(bottom = 8.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), state = ls, contentPadding = PaddingValues(bottom = 88.dp)) {
                 if (header != null) item { header() }
                 itemsIndexed(list, key = { _, s -> s.id }) { i, song ->
                     SongRow(
@@ -413,7 +438,7 @@ fun AlbumsTab(vm: MuseViewModel) {
     FastScrollBox(vm.albums.size, { gs.firstVisibleItemIndex }, { gs.scrollToItem(it) },
         { i -> vm.albums.getOrNull(i)?.name?.trim()?.firstOrNull()?.uppercaseChar()?.let { c -> if (c.isLetter()) c.toString() else "#" } ?: "#" },
         Modifier.fillMaxSize()) {
-    LazyVerticalGrid(GridCells.Adaptive(150.dp), state = gs, contentPadding = PaddingValues(8.dp), modifier = Modifier.fillMaxSize()) {
+    LazyVerticalGrid(GridCells.Adaptive(150.dp), state = gs, contentPadding = PaddingValues(8.dp, 8.dp, 8.dp, 88.dp), modifier = Modifier.fillMaxSize()) {
         gridItems(vm.albums, key = { it.key }) { a ->
             Column(
                 Modifier.clip(RoundedCornerShape(12.dp)).clickable { vm.push(Route.Album(a.key)) }.padding(6.dp)
@@ -479,7 +504,7 @@ fun PlaylistsTab(vm: MuseViewModel) {
     if (creating) TextInputDialog("Nueva lista", "", "Crear", { creating = false }) {
         vm.createPlaylist(it, emptyList()); creating = false
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 8.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
         item { SectionTitle("Inteligentes") }
         item { ListRow(I.Speed, "Más escuchadas", "Tus canciones más reproducidas") { vm.push(Route.Smart("top")) } }
         item { ListRow(I.Timer, "Reproducidas recientemente", "Lo último que escuchaste") { vm.push(Route.Smart("recent")) } }

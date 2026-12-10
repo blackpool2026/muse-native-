@@ -215,8 +215,9 @@ fun MainContent(vm: MuseViewModel) {
                             else -> DetailScreen(vm, ui, r)
                         }
                     }
+                    if (!wide) MiniBubble(vm, ui)
                 }
-                if (wide) DesktopPlayerBar(vm, ui) else MiniPlayer(vm, ui)
+                if (wide) DesktopPlayerBar(vm, ui)
                 if (!wide) {
                     if (route == null) BottomNav(vm) else Spacer(Modifier.navigationBarsPadding())
                 }
@@ -303,31 +304,6 @@ fun MiniPlayer(vm: MuseViewModel, ui: PlayerUi) {
             IconBtn(I.Prev, { vm.conn.prev() })
             IconBtn(if (ui.playing) I.Pause else I.Play, { vm.conn.toggle() }, t.accent, 30.dp, 48.dp)
             IconBtn(I.Next, { vm.conn.next() })
-        }
-    }
-}
-
-@Composable
-fun BottomNav(vm: MuseViewModel) {
-    val t = LocalMuse.current
-    val items = listOf(
-        Triple(I.Note, "Canciones", 0), Triple(I.Album, "Álbumes", 1), Triple(I.Person, "Artistas", 2),
-        Triple(I.Lists, "Listas", 3), Triple(I.Heart, "Favoritas", 4)
-    )
-    Row(Modifier.fillMaxWidth().background(t.bar).navigationBarsPadding().padding(vertical = 6.dp)) {
-        items.forEach { (icon, label, idx) ->
-            val sel = vm.tab == idx
-            val tint by animateColorAsState(if (sel) t.accent else t.textDim, tween(260), label = "navTint")
-            val pop by animateFloatAsState(
-                if (sel) 1.18f else 1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium), label = "navPop"
-            )
-            Column(
-                Modifier.weight(1f).bounceClick({ vm.tab = idx; vm.clearSelection() }).padding(vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(Modifier.graphicsLayer { scaleX = pop; scaleY = pop }) { Ic(icon, tint, 24.dp) }
-                MText(label, 11, if (sel) FontWeight.Bold else FontWeight.Normal, tint)
-            }
         }
     }
 }
