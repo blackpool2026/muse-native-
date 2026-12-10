@@ -110,6 +110,11 @@ fun SettingsMain(vm: MuseViewModel) {
 
     var fxDlg by remember { mutableStateOf(false) }
     val fxOpts = listOf("Automático (según tu teléfono)", "Reducidos (ahorra batería)", "Completos")
+    var miniDlg by remember { mutableStateOf(false) }
+    val miniOpts = listOf("Barra de vidrio", "Burbuja flotante")
+    if (miniDlg) ChoiceDialog("Mini reproductor", miniOpts, s.miniStyle, { miniDlg = false }) { i ->
+        vm.update { it.copy(miniStyle = i) }; miniDlg = false
+    }
     if (fxDlg) ChoiceDialog("Efectos visuales", fxOpts, s.fxMode, { fxDlg = false }) { i ->
         vm.update { it.copy(fxMode = i) }; fxDlg = false
     }
@@ -139,6 +144,7 @@ fun SettingsMain(vm: MuseViewModel) {
             item { ListRow(I.Palette, "Temas", "Más de ${com.blackpool2026.muse.ui.Themes.all.size} temas por categoría") { vm.push(Route.Themes) } }
             item { ListRow(I.Info, "Color del texto", textOpts.getOrElse(s.textMode) { textOpts[0] }) { textDlg = true } }
             item { ListRow(I.Palette, "Efectos visuales", fxOpts.getOrElse(s.fxMode) { fxOpts[0] } + " · animaciones, rebotes y fondo vivo") { fxDlg = true } }
+            item { ListRow(I.Queue, "Mini reproductor", miniOpts.getOrElse(s.miniStyle) { miniOpts[0] } + " · cómo se ve al escuchar música") { miniDlg = true } }
             item { SwitchRow("Fondo vivo", "Colores de la portada moviéndose despacio detrás de la app (no actúa con efectos reducidos)", s.liveBg) { on -> vm.update { it.copy(liveBg = on) } } }
             item { SectionTitle("Biblioteca") }
             item { ListRow(I.Folder, "Carpetas", "Elige de dónde leer la música") { vm.push(Route.FolderPicker) } }

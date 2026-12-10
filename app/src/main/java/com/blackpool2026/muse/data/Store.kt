@@ -37,7 +37,9 @@ data class Settings(
     /** Efectos visuales: 0 = automático, 1 = reducidos, 2 = completos. */
     val fxMode: Int = 0,
     /** Fondo con los colores de la portada moviéndose despacio. */
-    val liveBg: Boolean = true
+    val liveBg: Boolean = true,
+    /** Mini reproductor en el teléfono: 0 = barra, 1 = burbuja. */
+    val miniStyle: Int = 0
 )
 
 data class Snap(val ids: List<Long>, val index: Int, val pos: Long, val shuffle: Boolean, val repeat: Int)
@@ -280,7 +282,7 @@ object Store {
         put("onboarded", s.onboarded)
         put("textMode", s.textMode)
         put("tutorialSeen", JSONArray(s.tutorialSeen.toList()))
-        put("fxMode", s.fxMode); put("liveBg", s.liveBg)
+        put("fxMode", s.fxMode); put("liveBg", s.liveBg); put("miniStyle", s.miniStyle)
     }
 
     private fun settingsFrom(j: JSONObject): Settings {
@@ -311,7 +313,8 @@ object Store {
             textMode = j.optInt("textMode", d.textMode),
             tutorialSeen = j.optJSONArray("tutorialSeen")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet(),
             fxMode = j.optInt("fxMode", d.fxMode),
-            liveBg = j.optBoolean("liveBg", d.liveBg)
+            liveBg = j.optBoolean("liveBg", d.liveBg),
+            miniStyle = j.optInt("miniStyle", d.miniStyle)
         )
     }
 }

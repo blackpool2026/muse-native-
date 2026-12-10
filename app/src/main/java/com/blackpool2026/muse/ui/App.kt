@@ -32,6 +32,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -215,10 +217,11 @@ fun MainContent(vm: MuseViewModel) {
                             else -> DetailScreen(vm, ui, r)
                         }
                     }
-                    if (!wide) MiniBubble(vm, ui)
+                    if (!wide && vm.settings.miniStyle == 1) MiniBubble(vm, ui)
                 }
                 if (wide) DesktopPlayerBar(vm, ui)
                 if (!wide) {
+                    if (vm.settings.miniStyle == 0) MiniPlayer(vm, ui)
                     if (route == null) BottomNav(vm) else Spacer(Modifier.navigationBarsPadding())
                 }
             }
@@ -287,23 +290,31 @@ fun MiniPlayer(vm: MuseViewModel, ui: PlayerUi) {
     if (song == null) return
     val pos by rememberPosition(vm, ui)
     val frac = if (ui.durationMs > 0) (pos.toFloat() / ui.durationMs).coerceIn(0f, 1f) else 0f
-    Column(Modifier.fillMaxWidth().background(t.bar)) {
-        Box(Modifier.fillMaxWidth().height(2.dp).background(t.stroke)) {
-            Box(Modifier.fillMaxWidth(frac).height(2.dp).background(t.accent))
-        }
-        Row(
-            Modifier.fillMaxWidth().clickable { vm.playerOpen = true }.padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
+    val shape = RoundedCornerShape(22.dp)
+    Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp)) {
+        Column(
+            Modifier.fillMaxWidth().clip(shape)
+                .background(t.bar.copy(alpha = 0.94f))
+                .border(1.dp, t.stroke, shape)
+                .bounceClick({ vm.playerOpen = true }, shape)
         ) {
-            CoverImage(song, 44.dp)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                MText(song.title, 14, FontWeight.SemiBold)
-                MText(song.artist, 12, color = t.textDim)
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CoverImage(song, 44.dp, shape = RoundedCornerShape(12.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    MText(song.title, 14, FontWeight.SemiBold)
+                    MText(song.artist, 12, color = t.textDim)
+                }
+                IconBtn(I.Prev, { vm.conn.prev() })
+                IconBtn(if (ui.playing) I.Pause else I.Play, { vm.conn.toggle() }, t.accent, 30.dp, 48.dp)
+                IconBtn(I.Next, { vm.conn.next() })
             }
-            IconBtn(I.Prev, { vm.conn.prev() })
-            IconBtn(if (ui.playing) I.Pause else I.Play, { vm.conn.toggle() }, t.accent, 30.dp, 48.dp)
-            IconBtn(I.Next, { vm.conn.next() })
+            Box(Modifier.fillMaxWidth().height(3.dp).background(t.stroke)) {
+                Box(Modifier.fillMaxWidth(frac).height(3.dp).background(t.accent))
+            }
         }
     }
 }
