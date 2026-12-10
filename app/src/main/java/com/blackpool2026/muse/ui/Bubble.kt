@@ -87,10 +87,10 @@ fun MiniBubble(vm: MuseViewModel, ui: PlayerUi) {
     LaunchedEffect(vm.playerOpen) { if (vm.playerOpen) expanded = false }
 
     // En reposo (pausada unos segundos o recién abierta la app) la burbuja se encoge y se esconde a medias en el borde.
-    var rest by remember { mutableStateOf(!ui.playing) }
+    var rest by remember { mutableStateOf(false) }
     LaunchedEffect(ui.playing, expanded, tick) {
         if (ui.playing) rest = false
-        else if (!expanded) { delay(6000); rest = true }
+        else if (!expanded) { delay(15000); rest = true }
     }
     val restF by animateFloatAsState(
         if (rest && !expanded) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow), label = "rest"
@@ -153,9 +153,9 @@ fun MiniBubble(vm: MuseViewModel, ui: PlayerUi) {
                         .offset { IntOffset((fx.value * spanX + mPx).roundToInt(), (fy.value * spanY + mPx).roundToInt()) }
                         .graphicsLayer {
                             val r = if (reduce) (if (rest) 1f else 0f) else restF
-                            scaleX = 1f - 0.35f * r; scaleY = scaleX
-                            alpha = 1f - 0.55f * r
-                            translationX = (if (fx.value > 0.5f) 1f else -1f) * r * (sizePx * 0.42f + mPx)
+                            scaleX = 1f - 0.18f * r; scaleY = scaleX
+                            alpha = 1f - 0.25f * r
+                            translationX = (if (fx.value > 0.5f) 1f else -1f) * r * (sizePx * 0.2f)
                         }
                         .shadow(10.dp, CircleShape, ambientColor = t.accent, spotColor = t.accent)
                         .pointerInput(Unit) {
