@@ -64,6 +64,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+/** Permite a Ajustes devolver la burbuja a su sitio. */
+object BubbleState { var resetTick by mutableIntStateOf(0) }
+
 /**
  * Mini reproductor en forma de burbuja: la portada con un anillo de progreso, que se arrastra por la pantalla
  * y se pega al borde. Al tocarla se abre una píldora con los controles; se cierra sola a los pocos segundos.
@@ -80,21 +83,20 @@ fun MiniBubble(vm: MuseViewModel, ui: PlayerUi) {
     val reduce = LocalReduceFx.current
     val pos by rememberPosition(vm, ui)
     val frac = if (ui.durationMs > 0) (pos.toFloat() / ui.durationMs).coerceIn(0f, 1f) else 0f
+    val bubble = 52.dp
 
     var expanded by remember { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(expanded, tick) { if (expanded) { delay(4500); expanded = false } }
     LaunchedEffect(vm.playerOpen) { if (vm.playerOpen) expanded = false }
 
-    // En reposo (pausada unos segundos o recién abierta la app) la burbuja se encoge y se esconde a medias en el borde.
+    // Tras 20 s en pausa se atenúa un poco; sigue visible.
     var rest by remember { mutableStateOf(false) }
     LaunchedEffect(ui.playing, expanded, tick) {
         if (ui.playing) rest = false
-        else if (!expanded) { delay(15000); rest = true }
+        else if (!expanded) { delay(20000); rest = true }
     }
-    val restF by animateFloatAsState(
-        if (rest && !expanded) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow), label = "rest"
-    )
+    val dim by animateFloatAsState(if (rest && !expanded) 0.6f else 1f, tween(400), label = "dim")
 
     val rot = remember { Animatable(0f) }
     LaunchedEffect(ui.playing, reduce) {
@@ -103,41 +105,37 @@ fun MiniBubble(vm: MuseViewModel, ui: PlayerUi) {
         }
     }
 
-    val fx = remember { Animatable(prefs.getFloat("bfx", 1f)) }
-    val fy = remember { Animatable(prefs.getFloat("bfy", 1f)) }
+    // Claves nuevas: descartan posiciones guardadas por versiones anteriores.
+    val fx = remember { Animatable(prefs.getFloat("bfx2", 1f).let { if (it.isNaN()) 1f else it.coerceIn(0f, 1f) }) }
+    val fy = remember { Animatable(prefs.getFloat("bfy2", 1f).let { if (it.isNaN()) 1f else it.coerceIn(0f, 1f) }) }
+    LaunchedEffect(BubbleState.resetTick) {
+        if (BubbleState.resetTick > 0) {
+            fx.snapTo(1f); fy.snapTo(1f)
+            prefs.edit().putFloat("bfx2", 1f).putFloat("bfy2", 1f).apply()
+        }
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val sizePx = with(density) { 60.dp.toPx() }
-        val mPx = with(density) { 12.dp.toPx() }
+        val sizePx = with(density) { bubble.toPx() }
+        val mPx = with(density) { 10.dp.toPx() }
         val spanX = (with(density) { maxWidth.toPx() } - sizePx - 2 * mPx).coerceAtLeast(1f)
         val spanY = (with(density) { maxHeight.toPx() } - sizePx - 2 * mPx).coerceAtLeast(1f)
 
-        AnimatedContent(
-            targetState = expanded,
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.TopStart,
-            transitionSpec = {
-                (fadeIn(tween(150)) + scaleIn(
-                    animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.6f
-                )) togetherWith (fadeOut(tween(100)) + scaleOut(targetScale = 0.6f))
-            },
-            label = "bubble"
-        ) { open ->
-            if (open) {
-                Box(
-                    Modifier
-                        .offset { IntOffset(0, (fy.value * spanY + mPx).roundToInt()) }
-                        .padding(horizontal = 12.dp)
-                        .fillMaxWidth()
-                        .height(60.dp)
-                        .shadow(10.dp, RoundedCornerShape(30.dp))
-                        .clip(RoundedCornerShape(30.dp))
-                        .background(t.bar)
-                        .border(1.dp, t.stroke, RoundedCornerShape(30.dp))
-                ) {
+        if (expanded) {
+            Box(
+                Modifier
+                    .offset { IntOffset(0, (fy.value * spanY + mPx).roundToInt()) }
+                    .padding(horizontal = 10.dp)
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .shadow(10.dp, RoundedCornerShape(28.dp))
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(t.bar)
+                    .border(1.dp, t.stroke, RoundedCornerShape(28.dp))
+            ) {
                 CoverBackdrop(song, Modifier.matchParentSize(), 0.5f)
-                Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.clickable { vm.playerOpen = true }) { RingCover(song, 50.dp, frac, ui.playing) { 0f } }
+                Row(Modifier.fillMaxSize().padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.clickable { vm.playerOpen = true }) { RingCover(song, 46.dp, frac, ui.playing) { 0f } }
                     Column(Modifier.weight(1f).clickable { vm.playerOpen = true }.padding(horizontal = 10.dp)) {
                         MText(song.title, 14, FontWeight.SemiBold)
                         MText(song.artist, 12, color = t.textDim)
@@ -146,44 +144,38 @@ fun MiniBubble(vm: MuseViewModel, ui: PlayerUi) {
                     IconBtn(if (ui.playing) I.Pause else I.Play, { vm.conn.toggle(); tick++ }, t.accent, 30.dp, 48.dp)
                     IconBtn(I.Next, { vm.conn.next(); tick++ })
                 }
-                }
-            } else {
-                Box(
-                    Modifier
-                        .offset { IntOffset((fx.value * spanX + mPx).roundToInt(), (fy.value * spanY + mPx).roundToInt()) }
-                        .graphicsLayer {
-                            val r = if (reduce) (if (rest) 1f else 0f) else restF
-                            scaleX = 1f - 0.18f * r; scaleY = scaleX
-                            alpha = 1f - 0.25f * r
-                            translationX = (if (fx.value > 0.5f) 1f else -1f) * r * (sizePx * 0.2f)
-                        }
-                        .shadow(10.dp, CircleShape, ambientColor = t.accent, spotColor = t.accent)
-                        .pointerInput(Unit) {
-                            detectTapGestures(onTap = { rest = false; expanded = true }, onLongPress = { rest = false; vm.playerOpen = true })
-                        }
-                        .pointerInput(Unit) {
-                            detectDragGestures(
-                                onDragStart = { rest = false },
-                                onDragEnd = {
-                                    scope.launch {
-                                        fx.animateTo(
-                                            if (fx.value > 0.5f) 1f else 0f,
-                                            spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow)
-                                        )
-                                        prefs.edit().putFloat("bfx", fx.value).putFloat("bfy", fy.value).apply()
-                                    }
-                                },
-                                onDrag = { change, d ->
-                                    change.consume()
-                                    scope.launch {
-                                        fx.snapTo((fx.value + d.x / spanX).coerceIn(0f, 1f))
-                                        fy.snapTo((fy.value + d.y / spanY).coerceIn(0f, 1f))
-                                    }
-                                }
-                            )
-                        }
-                ) { RingCover(song, 60.dp, frac, ui.playing) { rot.value } }
             }
+        } else {
+            Box(
+                Modifier
+                    .offset { IntOffset((fx.value * spanX + mPx).roundToInt(), (fy.value * spanY + mPx).roundToInt()) }
+                    .graphicsLayer { alpha = dim }
+                    .shadow(8.dp, CircleShape)
+                    .pointerInput(Unit) {
+                        detectTapGestures(onTap = { rest = false; expanded = true }, onLongPress = { rest = false; vm.playerOpen = true })
+                    }
+                    .pointerInput(Unit) {
+                        detectDragGestures(
+                            onDragStart = { rest = false },
+                            onDragEnd = {
+                                scope.launch {
+                                    fx.animateTo(
+                                        if (fx.value > 0.5f) 1f else 0f,
+                                        spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow)
+                                    )
+                                    prefs.edit().putFloat("bfx2", fx.value).putFloat("bfy2", fy.value).apply()
+                                }
+                            },
+                            onDrag = { change, d ->
+                                change.consume()
+                                scope.launch {
+                                    fx.snapTo((fx.value + d.x / spanX).coerceIn(0f, 1f))
+                                    fy.snapTo((fy.value + d.y / spanY).coerceIn(0f, 1f))
+                                }
+                            }
+                        )
+                    }
+            ) { RingCover(song, bubble, frac, ui.playing) { rot.value } }
         }
     }
 }

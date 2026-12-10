@@ -487,9 +487,9 @@ fun ListRow(icon: I, title: String, sub: String, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)).background(t.card),
+            Modifier.size(44.dp).clip(CircleShape).background(t.accent.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center
-        ) { Ic(icon, t.accent, 24.dp) }
+        ) { Ic(icon, t.accent, 22.dp) }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             MText(title, 16, FontWeight.Medium)

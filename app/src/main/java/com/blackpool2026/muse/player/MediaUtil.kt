@@ -44,7 +44,7 @@ class MuseBitmapLoader(private val ctx: Context) : BitmapLoader {
         val f = SettableFuture.create<Bitmap>()
         exec.execute {
             try {
-                val b = Covers.decodeBytes(data, 640)
+                val b = Covers.decodeBytes(data, 800)
                 if (b != null) f.set(b) else f.setException(IllegalStateException("decode"))
             } catch (e: Throwable) { f.setException(e) }
         }
@@ -58,7 +58,7 @@ class MuseBitmapLoader(private val ctx: Context) : BitmapLoader {
                 val id = uri.lastPathSegment?.toLongOrNull()
                 Library.ensureLoaded(ctx)
                 val song = id?.let { Library.byId[it] }
-                val bmp = song?.let { Covers.get(ctx, it, 640) }
+                val bmp = song?.let { Covers.get(ctx, it, 800) }
                     ?: Covers.placeholder(song?.title ?: "muse", 512)
                 f.set(bmp)
             } catch (e: Throwable) { f.setException(e) }

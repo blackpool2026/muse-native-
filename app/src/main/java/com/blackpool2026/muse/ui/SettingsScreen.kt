@@ -14,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -67,6 +68,35 @@ fun SettingsScreen(vm: MuseViewModel, route: Route) {
         Route.Stats -> StatsScreen(vm)
         else -> SettingsMain(vm)
     }
+}
+
+/** Ejecuta su contenido tal cual; permite escribir las filas de un grupo con el mismo aspecto que una lista. */
+@Composable
+private fun row(content: @Composable () -> Unit) = content()
+
+/** Título de grupo: texto pequeño con una línea fina a su lado. */
+@Composable
+fun GroupHeader(text: String) {
+    val t = LocalMuse.current
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        MText(text.uppercase(), 12, FontWeight.Bold, t.accent)
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f).height(1.dp).background(t.stroke))
+    }
+}
+
+/** Tarjeta translúcida que agrupa varias filas de ajustes. */
+@Composable
+fun GlassCard(content: @Composable ColumnScope.() -> Unit) {
+    val t = LocalMuse.current
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp).clip(shape).background(t.card).border(1.dp, t.stroke, shape),
+        content = content
+    )
 }
 
 @Composable
@@ -139,50 +169,56 @@ fun SettingsMain(vm: MuseViewModel) {
 
     Column(Modifier.fillMaxSize()) {
         TopBar("Ajustes", { vm.pop() })
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-            item { SectionTitle("Apariencia") }
-            item { ListRow(I.Palette, "Temas", "Más de ${com.blackpool2026.muse.ui.Themes.all.size} temas por categoría") { vm.push(Route.Themes) } }
-            item { ListRow(I.Info, "Color del texto", textOpts.getOrElse(s.textMode) { textOpts[0] }) { textDlg = true } }
-            item { ListRow(I.Palette, "Efectos visuales", fxOpts.getOrElse(s.fxMode) { fxOpts[0] } + " · animaciones, rebotes y fondo vivo") { fxDlg = true } }
-            item { ListRow(I.Queue, "Mini reproductor", miniOpts.getOrElse(s.miniStyle) { miniOpts[0] } + " · cómo se ve al escuchar música") { miniDlg = true } }
-            item { SwitchRow("Fondo vivo", "Colores de la portada moviéndose despacio detrás de la app (no actúa con efectos reducidos)", s.liveBg) { on -> vm.update { it.copy(liveBg = on) } } }
-            item { SectionTitle("Biblioteca") }
-            item { ListRow(I.Folder, "Carpetas", "Elige de dónde leer la música") { vm.push(Route.FolderPicker) } }
-            item { ListRow(I.Refresh, "Buscar música nueva", "${vm.songs.size} canciones en la biblioteca") { vm.scan(false); vm.toast("Buscando música…") } }
-            item { ListRow(I.Refresh, "Re-escanear todo", "Vuelve a leer todo y limpia el caché de portadas") { vm.scan(true); vm.toast("Re-escaneando…") } }
-            item { ListRow(I.Timer, "Duración mínima", if (s.minDurSec == 0) "Sin límite" else "${s.minDurSec} segundos") { minDlg = true } }
-            item {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            item { Column { GroupHeader("Apariencia"); GlassCard {
+            row { ListRow(I.Palette, "Temas", "Más de ${com.blackpool2026.muse.ui.Themes.all.size} temas por categoría") { vm.push(Route.Themes) } }
+            row { ListRow(I.Info, "Color del texto", textOpts.getOrElse(s.textMode) { textOpts[0] }) { textDlg = true } }
+            row { ListRow(I.Palette, "Efectos visuales", fxOpts.getOrElse(s.fxMode) { fxOpts[0] } + " · animaciones, rebotes y fondo vivo") { fxDlg = true } }
+            row { ListRow(I.Queue, "Mini reproductor", miniOpts.getOrElse(s.miniStyle) { miniOpts[0] } + " · cómo se ve al escuchar música") { miniDlg = true } }
+            row { ListRow(I.Refresh, "Restablecer burbuja", "Devuelve la burbuja del mini reproductor a su sitio") { BubbleState.resetTick++; vm.toast("Burbuja restablecida") } }
+            row { SwitchRow("Fondo vivo", "Colores de la portada moviéndose despacio detrás de la app (no actúa con efectos reducidos)", s.liveBg) { on -> vm.update { it.copy(liveBg = on) } } }
+            } } }
+            item { Column { GroupHeader("Biblioteca"); GlassCard {
+            row { ListRow(I.Folder, "Carpetas", "Elige de dónde leer la música") { vm.push(Route.FolderPicker) } }
+            row { ListRow(I.Refresh, "Buscar música nueva", "${vm.songs.size} canciones en la biblioteca") { vm.scan(false); vm.toast("Buscando música…") } }
+            row { ListRow(I.Refresh, "Re-escanear todo", "Vuelve a leer todo y limpia el caché de portadas") { vm.scan(true); vm.toast("Re-escaneando…") } }
+            row { ListRow(I.Timer, "Duración mínima", if (s.minDurSec == 0) "Sin límite" else "${s.minDurSec} segundos") { minDlg = true } }
+            row {
                 SwitchRow("Incluir todo el audio", "Notas de voz, grabaciones y audios que no son música", s.includeAll) { v ->
                     vm.update { it.copy(includeAll = v) }; vm.rescanWithSettings()
                 }
             }
-            item { SectionTitle("Reproducción") }
-            item { ListRow(I.Tune, "Ecualizador y volumen", "Ecualizador, amplificación") { vm.push(Route.Eq) } }
-            item {
+            } } }
+            item { Column { GroupHeader("Reproducción"); GlassCard {
+            row { ListRow(I.Tune, "Ecualizador y volumen", "Ecualizador, amplificación") { vm.push(Route.Eq) } }
+            row {
                 SwitchRow("Omitir silencios", "Salta los silencios largos entre partes de una pista", s.skipSilence) { v ->
                     vm.update { it.copy(skipSilence = v) }; vm.applyFx()
                     com.blackpool2026.muse.player.PlaybackService.instance?.player?.skipSilenceEnabled = v
                 }
             }
-            item { ListRow(I.Info, "Optimización de batería", "Evita que Android detenga la música en segundo plano") { openBattery(ctx) } }
-            item { SectionTitle("Archivos y copia de seguridad") }
-            item {
+            row { ListRow(I.Info, "Optimización de batería", "Evita que Android detenga la música en segundo plano") { openBattery(ctx) } }
+            } } }
+            item { Column { GroupHeader("Archivos y copia de seguridad"); GlassCard {
+            row {
                 ListRow(I.Image, "Guardar portadas en los archivos", "$coverCount portadas propias, dentro de los MP3") {
                     if (coverCount == 0) vm.toast("Aún no tienes portadas propias") else embedDlg = true
                 }
             }
-            item { ListRow(I.Share, "Exportar copia de seguridad", "Favoritas, listas, estadísticas y ajustes") { exportLauncher.launch("muse-copia.json") } }
-            item { ListRow(I.Add, "Importar copia de seguridad", "Restaura lo que guardaste antes de desinstalar") { importLauncher.launch(arrayOf("*/*")) } }
-            item { SectionTitle("Información") }
-            item { ListRow(I.Speed, "Tu resumen", "Lo que más escuchas, horas de música y más") { vm.push(Route.Stats) } }
-            item { ListRow(I.Help, "Ayuda y tutoriales", "Aprende lo básico y repasa los consejos") { vm.push(Route.Help) } }
-            item {
+            row { ListRow(I.Share, "Exportar copia de seguridad", "Favoritas, listas, estadísticas y ajustes") { exportLauncher.launch("muse-copia.json") } }
+            row { ListRow(I.Add, "Importar copia de seguridad", "Restaura lo que guardaste antes de desinstalar") { importLauncher.launch(arrayOf("*/*")) } }
+            } } }
+            item { Column { GroupHeader("Información"); GlassCard {
+            row { ListRow(I.Speed, "Tu resumen", "Lo que más escuchas, horas de música y más") { vm.push(Route.Stats) } }
+            row { ListRow(I.Help, "Ayuda y tutoriales", "Aprende lo básico y repasa los consejos") { vm.push(Route.Help) } }
+            row {
                 val (n, bytes) = Covers.cacheInfo()
                 ListRow(I.Info, "Caché de portadas", "$n portadas · ${fmtSize(bytes)}") {
                     Covers.clearAll(); vm.toast("Caché limpiada")
                 }
             }
-            item { ListRow(I.Note, "Muse 2.8", "Reproductor nativo · com.blackpool2026.muse") {} }
+            row { ListRow(I.Note, "Muse 3.4", "Reproductor nativo · com.blackpool2026.muse") {} }
+            } } }
         }
     }
 }
