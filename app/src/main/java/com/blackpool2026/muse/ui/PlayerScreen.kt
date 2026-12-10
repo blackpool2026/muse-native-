@@ -1,6 +1,7 @@
 package com.blackpool2026.muse.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.border
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Spring
@@ -128,12 +129,24 @@ fun PlayerScreen(vm: MuseViewModel, ui: PlayerUi) {
                 val count = ui.queue.size.coerceAtLeast(1)
                 val pager = rememberPagerState(initialPage = ui.index.coerceIn(0, count - 1)) { count }
                 val uiNow by rememberUpdatedState(ui)
+                // Solo un deslizamiento hecho con el dedo cambia de canción; los movimientos del propio carrusel,
+                // provocados por un cambio de canción, se ignoran (si no, los dos lados se pelean en bucle).
+                var userDragged by remember { mutableStateOf(false) }
+                LaunchedEffect(pager) {
+                    pager.interactionSource.interactions.collect { if (it is DragInteraction.Start) userDragged = true }
+                }
                 LaunchedEffect(ui.index, count) {
-                    if (ui.index in 0 until count && pager.currentPage != ui.index) pager.animateScrollToPage(ui.index)
+                    if (ui.index in 0 until count && pager.currentPage != ui.index) {
+                        userDragged = false
+                        pager.animateScrollToPage(ui.index)
+                    }
                 }
                 LaunchedEffect(pager) {
                     snapshotFlow { pager.settledPage }.collect { p ->
-                        if (uiNow.index >= 0 && p != uiNow.index && p < uiNow.queue.size) vm.conn.skipTo(p)
+                        if (userDragged) {
+                            userDragged = false
+                            if (uiNow.index >= 0 && p != uiNow.index && p < uiNow.queue.size) vm.conn.skipTo(p)
+                        }
                     }
                 }
                 HorizontalPager(

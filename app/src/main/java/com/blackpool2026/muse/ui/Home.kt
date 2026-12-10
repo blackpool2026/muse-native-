@@ -344,7 +344,7 @@ fun SongListView(
             else -> "${i + 1}"
         }
     }
-    val mode = if (playlist == null) vm.settings.viewMode.let { if (it >= 5 && header != null) 0 else it } else 0
+    val mode = if (playlist == null) vm.settings.viewMode.let { if (it == 6 && header != null) 0 else it } else 0
     if (mode >= 2) {
         AltSongViews(vm, ui, list, mode, lab, hdr, header)
     } else if (mode == 1) {

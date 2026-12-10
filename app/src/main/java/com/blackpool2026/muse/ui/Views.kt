@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -63,7 +65,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Estilos de vista de la lista de canciones (el número se guarda en Ajustes.viewMode). */
-val VIEW_NAMES = listOf("Lista", "Cuadrícula", "Mosaico", "Galería", "Círculos", "Carrusel")
+val VIEW_NAMES = listOf("Lista", "Cuadrícula", "Mosaico", "Galería", "Círculos", "Compacta", "Estantes", "Destacada", "Revista", "Bento")
 
 /** Vistas alternativas (2 en adelante). Las dos primeras, lista y cuadrícula, siguen en SongListView. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -130,7 +132,94 @@ fun AltSongViews(
                 }
             }
         }
-        else -> CoverFlow(vm, list)
+        5 -> { // Compacta: filas delgadas
+            val ls = rememberLazyListState()
+            FastScrollBox(list.size, { ls.firstVisibleItemIndex }, { ls.scrollToItem(it) }, lab, Modifier.fillMaxSize(), offset = hdr) {
+                LazyColumn(Modifier.fillMaxSize(), state = ls, contentPadding = PaddingValues(bottom = 96.dp)) {
+                    if (header != null) item { header() }
+                    itemsIndexed(list, key = { _, s -> s.id }) { i, song ->
+                        CompactRow(song, null, ui.mediaId == song.id, vm.selection.contains(song.id), { tap(i) }, { long(i) })
+                    }
+                }
+            }
+        }
+        6 -> { // Estantes: una fila horizontal por artista
+            val groups = remember(list) {
+                list.withIndex().groupBy { it.value.artist.ifBlank { "Desconocido" } }.entries
+                    .sortedByDescending { it.value.size }.map { it.key to it.value }
+            }
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+                items(groups, key = { it.first }) { g ->
+                    Column(Modifier.padding(top = 8.dp)) {
+                        MText(g.first, 16, FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(g.second, key = { it.value.id }) { iv ->
+                                val song = iv.value
+                                val i = iv.index
+                                val t = LocalMuse.current
+                                Column(
+                                    Modifier.width(116.dp).clip(RoundedCornerShape(14.dp))
+                                        .combinedClickable(onClick = { tap(i) }, onLongClick = { long(i) })
+                                ) {
+                                    Box(
+                                        Modifier.size(116.dp).clip(RoundedCornerShape(14.dp)).border(
+                                            if (ui.mediaId == song.id || vm.selection.contains(song.id)) 2.5.dp else 0.dp, t.accent, RoundedCornerShape(14.dp)
+                                        )
+                                    ) { CoverImage(song, 116.dp, shape = RoundedCornerShape(14.dp)) }
+                                    MText(song.title, 12, FontWeight.Medium, if (ui.mediaId == song.id) t.accent else t.text, Modifier.padding(top = 5.dp))
+                                    MText(fmtTime(song.durationMs), 11, color = t.textDim)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        7 -> { // Destacada: cabecera grande con la canción actual y filas compactas debajo
+            val ls = rememberLazyListState()
+            val heroIdx = list.indexOfFirst { it.id == ui.mediaId }.coerceAtLeast(0)
+            FastScrollBox(list.size, { ls.firstVisibleItemIndex }, { ls.scrollToItem(it) }, lab, Modifier.fillMaxSize(), offset = hdr + 1) {
+                LazyColumn(Modifier.fillMaxSize(), state = ls, contentPadding = PaddingValues(bottom = 96.dp)) {
+                    if (header != null) item { header() }
+                    if (list.isNotEmpty()) item { HeroCard(vm, list, heroIdx, ui.mediaId == list[heroIdx].id && ui.playing) }
+                    itemsIndexed(list, key = { _, s -> s.id }) { i, song ->
+                        CompactRow(song, null, ui.mediaId == song.id, vm.selection.contains(song.id), { tap(i) }, { long(i) })
+                    }
+                }
+            }
+        }
+        8 -> { // Revista: números grandes y títulos en mayúsculas
+            val ls = rememberLazyListState()
+            FastScrollBox(list.size, { ls.firstVisibleItemIndex }, { ls.scrollToItem(it) }, lab, Modifier.fillMaxSize(), offset = hdr) {
+                LazyColumn(Modifier.fillMaxSize(), state = ls, contentPadding = PaddingValues(bottom = 96.dp)) {
+                    if (header != null) item { header() }
+                    itemsIndexed(list, key = { _, s -> s.id }) { i, song ->
+                        CompactRow(song, i + 1, ui.mediaId == song.id, vm.selection.contains(song.id), { tap(i) }, { long(i) })
+                    }
+                }
+            }
+        }
+        else -> { // Bento: bloques anchos y cuadrados combinados
+            val gs = rememberLazyGridState()
+            FastScrollBox(list.size, { gs.firstVisibleItemIndex }, { gs.scrollToItem(it) }, lab, Modifier.fillMaxSize(), offset = hdr) {
+                LazyVerticalGrid(
+                    GridCells.Fixed(2), state = gs, contentPadding = PaddingValues(10.dp, 6.dp, 10.dp, 96.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
+                    gridItemsIndexed(
+                        list, key = { _, s -> s.id },
+                        span = { i, _ -> if (i % 5 == 0) GridItemSpan(maxLineSpan) else GridItemSpan(1) }
+                    ) { i, song ->
+                        MosaicCard(
+                            song, i, ui.mediaId == song.id, vm.selection.contains(song.id),
+                            { tap(i) }, { long(i) }, Modifier.appear(i), if (i % 5 == 0) 1.9f else 1f
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -138,11 +227,11 @@ fun AltSongViews(
 @Composable
 private fun MosaicCard(
     song: Song, index: Int, playing: Boolean, selected: Boolean,
-    onClick: () -> Unit, onLong: () -> Unit, modifier: Modifier
+    onClick: () -> Unit, onLong: () -> Unit, modifier: Modifier, ratioOverride: Float? = null
 ) {
     val t = LocalMuse.current
     val shape = RoundedCornerShape(18.dp)
-    val ratio = when (index % 4) { 0 -> 1f; 1 -> 0.82f; 2 -> 0.92f; else -> 1.12f }
+    val ratio = ratioOverride ?: when (index % 4) { 0 -> 1f; 1 -> 0.82f; 2 -> 0.92f; else -> 1.12f }
     val ring = if (selected || playing) t.accent else Color.Transparent
     Box(
         modifier.fillMaxWidth().aspectRatio(ratio).clip(shape)
@@ -226,72 +315,61 @@ private fun CircleCard(
     }
 }
 
-/** Carrusel de portadas: la actual al centro, las vecinas inclinadas; una barra permite saltar por la biblioteca. */
+/** Fila delgada. Con [number] se convierte en una fila de revista: número grande y título en mayúsculas. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CoverFlow(vm: MuseViewModel, list: List<Song>) {
+private fun CompactRow(
+    song: Song, number: Int?, playing: Boolean, selected: Boolean, onClick: () -> Unit, onLong: () -> Unit
+) {
     val t = LocalMuse.current
-    if (list.isEmpty()) return
-    val scope = rememberCoroutineScope()
-    val selecting = vm.selection.isNotEmpty()
-    val pager = rememberPagerState(initialPage = 0) { list.size }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val s = (maxWidth * 0.66f).coerceAtMost(maxHeight * 0.5f)
-        val side = (maxWidth - s) / 2
-        Column(Modifier.fillMaxSize().padding(bottom = 90.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Spacer(Modifier.weight(0.5f))
-            HorizontalPager(
-                state = pager, modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = side), pageSize = PageSize.Fixed(s),
-                pageSpacing = -(s * 0.14f), verticalAlignment = Alignment.CenterVertically
-            ) { page ->
-                val sg = list[page]
-                val shape = RoundedCornerShape(24.dp)
-                Box(
-                    Modifier.size(s)
-                        .zIndex(1f - abs((page - pager.currentPage) - pager.currentPageOffsetFraction).coerceAtMost(1f))
-                        .graphicsLayer {
-                            val delta = (page - pager.currentPage) - pager.currentPageOffsetFraction
-                            val a = abs(delta).coerceAtMost(1f)
-                            val sc = 0.78f + 0.22f * (1f - a)
-                            scaleX = sc; scaleY = sc
-                            alpha = 0.6f + 0.4f * (1f - a)
-                            rotationY = -delta.coerceIn(-1f, 1f) * 26f
-                            cameraDistance = 14f * density
-                        }
-                        .shadow(16.dp, shape, ambientColor = t.accent, spotColor = t.accent)
-                        .clip(shape)
-                        .combinedClickable(
-                            onClick = {
-                                when {
-                                    selecting -> vm.toggleSelect(sg.id)
-                                    pager.currentPage == page -> vm.play(list, page)
-                                    else -> scope.launch { pager.animateScrollToPage(page) }
-                                }
-                            },
-                            onLongClick = { vm.toggleSelect(sg.id) }
-                        )
-                ) { CoverImage(sg, s, shape = shape) }
+    Row(
+        Modifier.fillMaxWidth()
+            .background(if (selected) t.accent.copy(alpha = 0.2f) else Color.Transparent)
+            .combinedClickable(onClick = onClick, onLongClick = onLong)
+            .padding(horizontal = 14.dp, vertical = if (number != null) 10.dp else 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (number != null) {
+            MText(number.toString().padStart(2, '0'), 30, FontWeight.Black, if (playing) t.accent else t.textDim, Modifier.width(60.dp))
+            Column(Modifier.weight(1f)) {
+                MText(song.title.uppercase(), 15, FontWeight.ExtraBold, if (playing) t.accent else t.text, maxLines = 2)
+                MText(song.artist + " · " + fmtTime(song.durationMs), 12, color = t.textDim)
             }
-            Spacer(Modifier.height(18.dp))
-            val cur = list.getOrNull(pager.currentPage)
-            MText(cur?.title ?: "", 18, FontWeight.Bold, modifier = Modifier.padding(horizontal = 24.dp).fillMaxWidth())
-            MText(cur?.artist ?: "", 13, color = t.textDim, modifier = Modifier.padding(horizontal = 24.dp).fillMaxWidth())
-            Spacer(Modifier.height(4.dp))
-            MText(
-                "${pager.currentPage + 1} / ${list.size}" + (cur?.let { " · " + fmtTime(it.durationMs) } ?: ""),
-                12, color = t.textDim
-            )
-            Slider(
-                value = pager.currentPage.toFloat(),
-                onValueChange = { v -> scope.launch { pager.scrollToPage(v.roundToInt().coerceIn(0, list.size - 1)) } },
-                valueRange = 0f..(list.size - 1).coerceAtLeast(1).toFloat(),
-                modifier = Modifier.padding(horizontal = 24.dp),
-                colors = SliderDefaults.colors(thumbColor = t.accent, activeTrackColor = t.accent, inactiveTrackColor = t.stroke)
-            )
-            Spacer(Modifier.height(4.dp))
-            ActionButton("Reproducir", I.Play, { vm.play(list, pager.currentPage) })
-            Spacer(Modifier.weight(0.5f))
+            Spacer(Modifier.width(10.dp))
+            CoverImage(song, 60.dp, shape = RoundedCornerShape(10.dp))
+        } else {
+            CoverImage(song, 42.dp, shape = RoundedCornerShape(9.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                MText(song.title, 14, FontWeight.Medium, if (playing) t.accent else t.text)
+                MText(song.artist, 11, color = t.textDim)
+            }
+            Spacer(Modifier.width(8.dp))
+            MText(fmtTime(song.durationMs), 11, color = t.textDim)
         }
+    }
+}
+
+/** Cabecera grande de la vista Destacada: portada ancha, título y botón de reproducir. */
+@Composable
+private fun HeroCard(vm: MuseViewModel, list: List<Song>, idx: Int, playing: Boolean) {
+    val t = LocalMuse.current
+    val song = list[idx]
+    val shape = RoundedCornerShape(26.dp)
+    Box(
+        Modifier.fillMaxWidth().padding(12.dp).height(210.dp).clip(shape).border(1.dp, t.stroke, shape)
+    ) {
+        CoverBackdrop(song, Modifier.fillMaxSize(), 0.4f, 2.dp, 480)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.7f))))
+        Column(Modifier.align(Alignment.BottomStart).padding(18.dp).fillMaxWidth(0.72f)) {
+            MText(if (playing) "SONANDO AHORA" else "DESTACADA", 11, FontWeight.Bold, t.accent)
+            MText(song.title, 22, FontWeight.Bold, Color.White, maxLines = 2)
+            MText(song.artist, 13, color = Color.White.copy(alpha = 0.8f))
+        }
+        Box(
+            Modifier.align(Alignment.BottomEnd).padding(16.dp).size(54.dp)
+                .bounceClick({ vm.play(list, idx) }, CircleShape).background(t.accent),
+            contentAlignment = Alignment.Center
+        ) { Ic(I.Play, t.onAccent, 28.dp) }
     }
 }

@@ -7,6 +7,8 @@ import android.content.ContentUris
 import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
+import android.os.SystemClock
+import android.widget.Toast
 import android.os.Looper
 import android.provider.MediaStore
 import androidx.media3.common.AudioAttributes
@@ -71,6 +73,8 @@ class PlaybackService : MediaSessionService() {
     lateinit var player: ExoPlayer
         private set
     private val handler = Handler(Looper.getMainLooper())
+    private var errCount = 0
+    private var errWindowStart = 0L
     private var counted = false
     private var lastSave = 0L
     private var playAfterRestore = false
@@ -161,6 +165,22 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            // Se anota el último error para poder diagnosticarlo.
+            try {
+                getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    .putString("lastError", "${error.errorCodeName}: ${error.message}").apply()
+            } catch (_: Throwable) {}
+            // Freno: si fallan varias pistas seguidas en pocos segundos, el problema no es un archivo suelto
+            // y saltar de una en una recorrería toda la cola a toda velocidad. Se pausa y se avisa.
+            val now = SystemClock.elapsedRealtime()
+            if (now - errWindowStart > 10_000L) { errWindowStart = now; errCount = 0 }
+            errCount++
+            if (errCount > 3) {
+                errCount = 0
+                player.pause()
+                Toast.makeText(this@PlaybackService, "Error de reproducción (${error.errorCodeName}). Pausado.", Toast.LENGTH_LONG).show()
+                return
+            }
             // Archivo dañado o movido: pasar a la siguiente sin quedarse atascado.
             if (player.hasNextMediaItem()) {
                 player.seekToNextMediaItem()
