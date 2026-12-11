@@ -105,7 +105,7 @@ fun PlayerScreen(vm: MuseViewModel, ui: PlayerUi) {
                 MText("REPRODUCIENDO", 12, FontWeight.Bold, t.textDim, Modifier.weight(1f).padding(horizontal = 8.dp))
                 Box {
                     IconBtn(I.More, { menuOpen = true })
-                    DropdownMenu(menuOpen, { menuOpen = false }) {
+                    MuseMenu(menuOpen, { menuOpen = false }) {
                         MenuItem("Información") { menuOpen = false; showInfo = true }
                         if (song != null) {
                             MenuItem("Cambiar portada") { menuOpen = false; vm.requestCover(listOf(song)) }

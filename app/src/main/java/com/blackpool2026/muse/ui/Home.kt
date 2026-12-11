@@ -241,7 +241,7 @@ fun HomeTop(vm: MuseViewModel) {
         if (vm.tab == 0 || vm.tab == 4) {
             Box {
                 IconBtn(I.Spark, { playOpen = true }, box = 40.dp)
-                DropdownMenu(playOpen, { playOpen = false }) {
+                MuseMenu(playOpen, { playOpen = false }) {
                     MenuItem("▶  Reproducir") { playOpen = false; if (shown.isNotEmpty()) vm.play(shown, 0) }
                     MenuItem("🔀  Aleatorio") { playOpen = false; if (shown.isNotEmpty()) vm.playShuffle(shown) }
                     MenuItem("🧠  Mezcla inteligente") { playOpen = false; vm.mix("smart") }
@@ -255,7 +255,7 @@ fun HomeTop(vm: MuseViewModel) {
         if (vm.tab == 0 || vm.tab == 4) {
             Box {
                 IconBtn(I.Sort, { sortOpen = true }, box = 40.dp)
-                DropdownMenu(sortOpen, { sortOpen = false }) {
+                MuseMenu(sortOpen, { sortOpen = false }) {
                     listOf(
                         "title" to "Título", "artist" to "Artista", "album" to "Álbum",
                         "added" to "Fecha agregada", "duration" to "Duración", "plays" to "Más reproducidas"
@@ -269,7 +269,7 @@ fun HomeTop(vm: MuseViewModel) {
         // El icono muestra lo que se obtiene al tocarlo: en lista aparece la cuadrícula y en cuadrícula, la lista.
         if (vm.tab == 0) Box {
             IconBtn(I.Grid, { viewOpen = true }, box = 40.dp)
-            DropdownMenu(viewOpen, { viewOpen = false }) {
+            MuseMenu(viewOpen, { viewOpen = false }) {
                 VIEW_NAMES.forEachIndexed { i, n ->
                     MenuItem((if (s.viewMode == i) "✓  " else "     ") + n) {
                         vm.update { it.copy(viewMode = i, grid = i == 1) }; viewOpen = false
@@ -279,7 +279,7 @@ fun HomeTop(vm: MuseViewModel) {
         }
         Box {
             IconBtn(I.More, { moreOpen = true }, box = 40.dp)
-            DropdownMenu(moreOpen, { moreOpen = false }) {
+            MuseMenu(moreOpen, { moreOpen = false }) {
                 MenuItem("Buscar música nueva") { moreOpen = false; vm.scan(false); vm.toast("Buscando música…") }
                 MenuItem("Re-escanear todo") { moreOpen = false; vm.scan(true); vm.toast("Re-escaneando…") }
                 MenuItem("Temas") { moreOpen = false; vm.push(Route.Themes) }
@@ -430,7 +430,7 @@ fun SelectionTop(vm: MuseViewModel, list: List<Song>) {
         IconBtn(I.SelectAll, { vm.selectAll(list) })
         Box {
             IconBtn(I.More, { moreOpen = true })
-            DropdownMenu(moreOpen, { moreOpen = false }) {
+            MuseMenu(moreOpen, { moreOpen = false }) {
                 MenuItem("Añadir a la cola") {
                     moreOpen = false; vm.conn.addToQueue(sel); vm.toast("Añadidas a la cola"); vm.clearSelection()
                 }

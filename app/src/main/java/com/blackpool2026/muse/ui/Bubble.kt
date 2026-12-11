@@ -152,7 +152,7 @@ fun MiniBubble(vm: MuseViewModel, ui: PlayerUi) {
                     .graphicsLayer { alpha = dim }
                     .shadow(8.dp, CircleShape)
                     .pointerInput(Unit) {
-                        detectTapGestures(onTap = { rest = false; expanded = true }, onLongPress = { rest = false; vm.playerOpen = true })
+                        detectTapGestures(onTap = { rest = false; vm.playerOpen = true }, onLongPress = { rest = false; expanded = true })
                     }
                     .pointerInput(Unit) {
                         detectDragGestures(

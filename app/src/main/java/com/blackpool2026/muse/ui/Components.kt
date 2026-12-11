@@ -306,7 +306,7 @@ fun SongRow(
         if (!selecting) {
             Box {
                 IconBtn(I.More, { open = true }, t.textDim, 22.dp, 40.dp)
-                DropdownMenu(open, { open = false }) { menu { open = false } }
+                MuseMenu(open, { open = false }) { menu { open = false } }
             }
         }
     }
@@ -336,9 +336,28 @@ fun BoxSquare(content: @Composable () -> Unit) {
     }
 }
 
+/** Menú desplegable con el estilo de la app: esquinas redondas, borde fino y colores del tema. */
+@Composable
+fun MuseMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val t = LocalMuse.current
+    DropdownMenu(
+        expanded = expanded, onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(20.dp),
+        containerColor = t.bg2.copy(alpha = 0.97f),
+        tonalElevation = 0.dp, shadowElevation = 14.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, t.stroke),
+        content = content
+    )
+}
+
 @Composable
 fun MenuItem(label: String, onClick: () -> Unit) {
-    DropdownMenuItem(text = { Text(label, fontSize = 15.sp) }, onClick = onClick)
+    val t = LocalMuse.current
+    val on = label.trimStart().startsWith("✓")
+    DropdownMenuItem(
+        text = { Text(label, fontSize = 15.sp, color = if (on) t.accent else t.text, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium) },
+        onClick = onClick
+    )
 }
 
 // ───────────────────────── diálogos ─────────────────────────

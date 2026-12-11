@@ -84,13 +84,13 @@ fun DetailScreen(vm: MuseViewModel, ui: PlayerUi, route: Route) {
         else TopBar(title, { vm.pop() }) {
             if (pl != null) Box {
                 IconBtn(I.More, { menuOpen = true })
-                DropdownMenu(menuOpen, { menuOpen = false }) {
+                MuseMenu(menuOpen, { menuOpen = false }) {
                     MenuItem("Renombrar") { menuOpen = false; renaming = true }
                     MenuItem("Eliminar lista") { menuOpen = false; deleting = true }
                 }
             } else if (route is Route.Album && list.isNotEmpty()) Box {
                 IconBtn(I.More, { menuOpen = true })
-                DropdownMenu(menuOpen, { menuOpen = false }) {
+                MuseMenu(menuOpen, { menuOpen = false }) {
                     MenuItem("Portada para todo el álbum") { menuOpen = false; vm.requestCover(list) }
                     MenuItem("Editar información del álbum") { menuOpen = false; vm.editInfo(list) }
                     if (list.any { Covers.hasCustom(it.id) })
