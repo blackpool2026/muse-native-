@@ -1,0 +1,27 @@
+*{box-sizing:border-box;margin:0}
+html,body{width:100%;height:100%;overflow:hidden;background:transparent;font-family:"Segoe UI",system-ui,sans-serif;color:#fff;user-select:none}
+#wrap{position:absolute;inset:0;display:flex;align-items:center;gap:0}
+body.right #wrap{flex-direction:row-reverse}
+#orb{position:relative;flex:none;width:64px;height:64px;margin:6px;border-radius:50%;cursor:grab;box-shadow:0 4px 14px rgba(0,0,0,.5);background:#1a1426;transition:transform .25s cubic-bezier(.34,1.56,.64,1)}
+#orb:active{cursor:grabbing;transform:scale(.94)}
+#cov{position:absolute;inset:5px;border-radius:50%;background:#2a2146 center/cover no-repeat;animation:spin 16s linear infinite;animation-play-state:paused}
+body.playing #cov{animation-play-state:running}
+#ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);pointer-events:none}
+#ring circle{fill:none;stroke-width:3}
+#ring .trk{stroke:rgba(255,255,255,.22)}
+#ring .prg{stroke:var(--accent,#9d8cff);stroke-linecap:round;stroke-dasharray:182.2;stroke-dashoffset:182.2}
+#ov{position:absolute;inset:5px;border-radius:50%;background:rgba(0,0,0,.4);display:none;align-items:center;justify-content:center;pointer-events:none}
+body:not(.playing) #ov{display:flex}
+#pill{display:none;flex:1;min-width:0;height:64px;align-items:center;gap:6px;padding:0 10px;border-radius:32px;background:rgba(14,12,24,.94);border:1px solid rgba(255,255,255,.14);box-shadow:0 4px 14px rgba(0,0,0,.5);margin:6px 0}
+body.exp #pill{display:flex;animation:pop .28s cubic-bezier(.34,1.56,.64,1)}
+body.right #pill{padding:0 10px 0 14px}
+#meta{flex:1;min-width:0;display:flex;flex-direction:column}
+#meta b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#meta span{font-size:11px;color:rgba(255,255,255,.65);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#btns{display:flex;align-items:center;gap:2px}
+#btns button{width:32px;height:32px;border-radius:50%;border:0;background:none;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+#btns button:hover{background:rgba(255,255,255,.14)}
+#btns button:active{transform:scale(.88)}
+#btns button.main{background:var(--accent,#9d8cff);color:#101010;width:36px;height:36px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pop{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:scale(1)}}

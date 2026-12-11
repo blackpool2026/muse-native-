@@ -1,8 +1,9 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, nativeImage, Menu, protocol, net } = require('electron');
+const { screen, app, BrowserWindow, ipcMain, dialog, shell, nativeImage, Menu, protocol, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const fsp = fs.promises;
 const { pathToFileURL } = require('url');
+const crypto = require('crypto');
 
 let mm = null;
 function meta() { if (!mm) mm = require('music-metadata'); return mm; }
@@ -38,7 +39,7 @@ function flushStore() {
 }
 
 ipcMain.on('store:get', (e) => { e.returnValue = store; });
-ipcMain.on('store:set', (e, key, value) => { store[key] = value; saveStoreSoon(); });
+ipcMain.on('store:set', (e, key, value) => { store[key] = value; saveStoreSoon(); if (key === 'bubble') refreshBubble(); });
 ipcMain.handle('app:info', () => ({ version: app.getVersion(), music: app.getPath('music') }));
 
 // ---------- escaneo de biblioteca ----------
@@ -72,7 +73,7 @@ ipcMain.handle('library:scan', async (e, folders) => {
         const st = await fsp.stat(p);
         const c = cache[p];
         let d;
-        if (c && c.m === st.mtimeMs && c.s === st.size) d = c.d;
+        if (c && c.v === 2 && c.m === st.mtimeMs && c.s === st.size) d = c.d;
         else {
           let title = '', artist = '', album = '', dur = 0, track = 0, year = 0;
           try {
@@ -84,15 +85,23 @@ ipcMain.handle('library:scan', async (e, folders) => {
             track = (md.common.track && md.common.track.no) || 0;
             year = md.common.year || 0;
           } catch (_) {}
+          const base = path.basename(p, path.extname(p));
+          const clean = base.replace(/_/g, ' ').replace(/^[\s\-–—|.]+/, '').replace(/[\s\-–—|]+$/, '').replace(/\s{2,}/g, ' ').trim() || base;
+          if (!title) {
+            const m = clean.match(/^(.{2,40}?)\s+-\s+(.+)$/);
+            if (m && !artist) { artist = m[1].trim(); title = m[2].trim(); } else title = clean;
+          }
           d = {
-            title: title || path.basename(p, path.extname(p)),
+            title,
             artist: artist || 'Artista desconocido',
-            album: album || 'Álbum desconocido',
+            album: album || path.basename(path.dirname(p)) || 'Álbum desconocido',
             dur, track, year
           };
         }
-        next[p] = { m: st.mtimeMs, s: st.size, d };
-        songs.push({ id: p, path: p, added: st.mtimeMs, ...d });
+        next[p] = { v: 2, m: st.mtimeMs, s: st.size, d };
+        const born = st.birthtimeMs > 0 ? st.birthtimeMs : st.mtimeMs;
+        const ov = store.dates && store.dates[path.basename(p).toLowerCase() + '|' + st.size];
+        songs.push({ id: p, path: p, added: ov > 0 ? ov : Math.min(st.mtimeMs, born), ...d });
       } catch (_) {}
       done++;
       if (done % 25 === 0 || done === total) send();
@@ -104,15 +113,37 @@ ipcMain.handle('library:scan', async (e, folders) => {
 });
 
 // ---------- portadas ----------
+// Portadas propias: se guardan aparte (no se modifican los archivos de música) y mandan sobre las incrustadas.
+const customCover = (p) => path.join(userDir(), 'covers', crypto.createHash('sha1').update(p).digest('hex') + '.jpg');
+ipcMain.handle('cover:set', async (e, p) => {
+  try {
+    const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Imágenes', extensions: ['jpg', 'jpeg', 'png', 'webp', 'bmp'] }] });
+    if (r.canceled || !r.filePaths[0]) return false;
+    let img = nativeImage.createFromPath(r.filePaths[0]);
+    if (img.isEmpty()) return false;
+    const s = img.getSize();
+    if (s.width > 700) img = img.resize({ width: 700, quality: 'good' });
+    await fsp.mkdir(path.join(userDir(), 'covers'), { recursive: true });
+    await fsp.writeFile(customCover(p), img.toJPEG(88));
+    return true;
+  } catch (_) { return false; }
+});
+ipcMain.handle('cover:clear', async (e, p) => {
+  try { await fsp.unlink(customCover(p)); return true; } catch (_) { return false; }
+});
 ipcMain.handle('library:cover', async (e, p, size) => {
   try {
-    let buf = null;
-    try {
+    let buf = null, hasAlbum = false;
+    try { buf = await fsp.readFile(customCover(p)); } catch (_) {}
+    if (!buf) try {
       const md = await meta().parseFile(p, { duration: false, skipPostHeaders: true });
+      hasAlbum = !!md.common.album;
       const pic = meta().selectCover(md.common.picture);
       if (pic) buf = Buffer.from(pic.data);
     } catch (_) {}
-    if (!buf) {
+    // La imagen de la carpeta solo se usa si la canción pertenece a un álbum real; si no, todas las
+    // canciones sueltas de una misma carpeta acababan con la misma portada.
+    if (!buf && hasAlbum) {
       const dir = path.dirname(p);
       const ents = await fsp.readdir(dir).catch(() => []);
       const hit = ents.find((n) => /\.(jpe?g|png)$/i.test(n) && COVER_NAMES.some((c) => n.toLowerCase().startsWith(c)));
@@ -131,14 +162,110 @@ ipcMain.handle('dialog:folder', async () => {
   const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'multiSelections'] });
   return r.canceled ? [] : r.filePaths;
 });
+ipcMain.handle('dates:import', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Fechas de Muse', extensions: ['json'] }] });
+  if (r.canceled || !r.filePaths[0]) return -1;
+  try {
+    const j = JSON.parse(await fsp.readFile(r.filePaths[0], 'utf8'));
+    if (!j || !Array.isArray(j.items)) return -2;
+    const m = {};
+    for (const it of j.items) if (it && it.n && it.d > 0) m[String(it.n).toLowerCase() + '|' + it.s] = it.d;
+    store.dates = m; flushStore();
+    return Object.keys(m).length;
+  } catch (_) { return -2; }
+});
 ipcMain.on('shell:show', (e, p) => { try { shell.showItemInFolder(p); } catch (_) {} });
+
+// ---------- burbuja flotante ----------
+let bubbleWin = null, bubbleBase = null, bubbleExpanded = false, bubbleState = {};
+const BW = 76, BWIDE = 340;
+function bubblePos() {
+  const wa = screen.getPrimaryDisplay().workArea;
+  const p = store.bubblePos;
+  if (p && Number.isFinite(p.x) && Number.isFinite(p.y) && screen.getAllDisplays().some((d) => p.x >= d.workArea.x - 5 && p.y >= d.workArea.y - 5 && p.x + BW <= d.workArea.x + d.workArea.width + 5 && p.y + BW <= d.workArea.y + d.workArea.height + 5)) return { x: p.x, y: p.y };
+  return { x: wa.x + wa.width - BW - 10, y: wa.y + wa.height - BW - 10 };
+}
+function createBubble() {
+  if (bubbleWin) return;
+  bubbleBase = bubblePos();
+  bubbleWin = new BrowserWindow({
+    width: BW, height: BW, x: bubbleBase.x, y: bubbleBase.y,
+    frame: false, transparent: true, backgroundColor: '#00000000', resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
+    alwaysOnTop: true, skipTaskbar: true, focusable: false, hasShadow: false, show: false,
+    webPreferences: { preload: path.join(__dirname, 'preload-bubble.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
+  });
+  bubbleWin.setAlwaysOnTop(true, 'screen-saver');
+  bubbleWin.loadFile(path.join(__dirname, 'renderer', 'bubble.html'));
+  bubbleWin.webContents.on('did-finish-load', () => { try { bubbleWin.webContents.send('bubble:state', bubbleState); } catch (_) {} });
+  bubbleWin.on('closed', () => { bubbleWin = null; bubbleExpanded = false; });
+}
+function refreshBubble() {
+  const mode = store.bubble == null ? 1 : store.bubble;
+  const has = !!bubbleState.title;
+  const want = has && (mode === 2 || (mode === 1 && win && (win.isMinimized() || !win.isVisible())));
+  if (want) { createBubble(); try { bubbleWin.showInactive(); } catch (_) {} }
+  else if (bubbleWin) { try { bubbleWin.hide(); } catch (_) {} }
+}
+function restoreMain() {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show(); win.focus();
+}
+ipcMain.on('bubble:state', (e, s) => {
+  const hadTitle = !!bubbleState.title;
+  Object.assign(bubbleState, s);
+  if (bubbleWin) { try { bubbleWin.webContents.send('bubble:state', s); } catch (_) {} }
+  if ('title' in s && (!!s.title !== hadTitle)) refreshBubble();
+});
+ipcMain.on('bubble:cmd', (e, c) => {
+  if (c === 'open') restoreMain();
+  else if (win) win.webContents.send('player:cmd', c);
+});
+ipcMain.on('bubble:pos', (e) => { e.returnValue = bubbleWin ? bubbleWin.getBounds() : { x: 0, y: 0 }; });
+ipcMain.on('bubble:moveTo', (e, x, y) => {
+  if (!bubbleWin || bubbleExpanded) return;
+  bubbleWin.setPosition(Math.round(x), Math.round(y));
+  bubbleBase = { x: Math.round(x), y: Math.round(y) };
+});
+ipcMain.on('bubble:drop', () => {
+  if (!bubbleWin || bubbleExpanded) return;
+  const b = bubbleWin.getBounds();
+  const d = screen.getDisplayMatching(b).workArea;
+  const tx = (b.x + BW / 2 < d.x + d.width / 2) ? d.x + 8 : d.x + d.width - BW - 8;
+  const ty = Math.min(Math.max(b.y, d.y + 8), d.y + d.height - BW - 8);
+  let k = 0; const sx = b.x, sy = b.y;
+  const iv = setInterval(() => {
+    k++;
+    const t = 1 - Math.pow(1 - k / 12, 3);
+    try { if (bubbleWin) bubbleWin.setPosition(Math.round(sx + (tx - sx) * t), Math.round(sy + (ty - sy) * t)); } catch (_) {}
+    if (k >= 12) { clearInterval(iv); bubbleBase = { x: tx, y: ty }; store.bubblePos = bubbleBase; saveStoreSoon(); }
+  }, 16);
+});
+ipcMain.on('bubble:expand', (e, on) => {
+  if (!bubbleWin) return;
+  const d = screen.getDisplayMatching({ x: bubbleBase.x, y: bubbleBase.y, width: BW, height: BW }).workArea;
+  bubbleExpanded = !!on;
+  if (on) {
+    const right = bubbleBase.x + BWIDE > d.x + d.width;
+    const nx = right ? bubbleBase.x + BW - BWIDE : bubbleBase.x;
+    bubbleWin.setBounds({ x: nx, y: bubbleBase.y, width: BWIDE, height: BW });
+    bubbleWin.webContents.send('bubble:side', right ? 'right' : 'left');
+  } else {
+    bubbleWin.setBounds({ x: bubbleBase.x, y: bubbleBase.y, width: BW, height: BW });
+  }
+});
 
 // ---------- ventana ----------
 function createWindow() {
   const b = store.bounds || {};
+  const wa = screen.getPrimaryDisplay().workArea;
+  const W = Math.min(b.width || 1280, wa.width), H = Math.min(b.height || 800, wa.height);
+  let X = b.x, Y = b.y;
+  const okPos = Number.isFinite(X) && Number.isFinite(Y) && screen.getAllDisplays().some((d) => X >= d.workArea.x - 20 && Y >= d.workArea.y - 20 && X + 200 <= d.workArea.x + d.workArea.width && Y + 100 <= d.workArea.y + d.workArea.height);
+  if (!okPos) { X = wa.x + Math.round((wa.width - W) / 2); Y = wa.y + Math.round((wa.height - H) / 2); }
   win = new BrowserWindow({
-    width: b.width || 1280, height: b.height || 800, x: b.x, y: b.y,
-    minWidth: 900, minHeight: 600,
+    width: W, height: H, x: X, y: Y,
+    minWidth: Math.min(900, wa.width), minHeight: Math.min(600, wa.height),
     backgroundColor: '#0b0b12',
     title: 'Muse',
     icon: path.join(__dirname, 'renderer', 'img', 'icon.png'),
@@ -161,7 +288,8 @@ function createWindow() {
     saveStoreSoon();
   };
   win.on('resize', keep); win.on('move', keep);
-  win.on('closed', () => { win = null; });
+  for (const ev of ['minimize', 'restore', 'show', 'hide', 'focus']) win.on(ev, refreshBubble);
+  win.on('closed', () => { win = null; if (bubbleWin) { try { bubbleWin.destroy(); } catch (_) {} bubbleWin = null; } });
 }
 
 app.whenReady().then(() => {

@@ -66,7 +66,8 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.re
 // ───────────────────────── estado ─────────────────────────
 const DEF = {
   folders: [], theme: 'obsidiana', sortKey: 'title', sortAsc: true, volume: 0.8, boost: 0, speed: 1,
-  shuffle: false, repeat: 0, eq: [0, 0, 0, 0, 0], bass: 0, favorites: {}, playlists: [], plays: {}, last: null
+  shuffle: false, repeat: 0, eq: [0, 0, 0, 0, 0], bass: 0, favorites: {}, playlists: [], plays: {}, last: null,
+  viewMode: 0, fx: 0, liveBg: true, bubble: 1
 };
 const store = Object.assign({}, DEF, API.getStore() || {});
 const save = (k) => API.setStore(k, store[k]);
@@ -128,7 +129,7 @@ function applyTheme(id) {
 // ───────────────────────── portadas ─────────────────────────
 const coverCache = new Map();
 let coverActive = 0; const coverQ = [];
-function coverKey(s) { return (s.path.replace(/[^\\/]*$/, '')) + '|' + s.album; }
+function coverKey(s) { return s.path; }
 function pump() {
   while (coverActive < 4 && coverQ.length) {
     const job = coverQ.shift(); coverActive++;
@@ -273,6 +274,7 @@ async function loadCurrent(autoplay, startPos) {
   audio.playbackRate = store.speed;
   if (startPos) audio.addEventListener('loadedmetadata', () => { audio.currentTime = startPos; }, { once: true });
   updateBar(); markPlaying(); renderQueue(); mediaMeta(song);
+  if (window.FX) FX.onTrack(song);
   document.title = song.title + ' — ' + song.artist + ' · Muse';
   if (autoplay) await play();
   persistLast();
@@ -330,6 +332,7 @@ let lastSeekPaint = 0;
 audio.addEventListener('timeupdate', () => {
   const now = performance.now(); if (now - lastSeekPaint < 200) return; lastSeekPaint = now;
   paintSeek();
+  if (window.FX) FX.onTime();
   if (!S.counted && audio.currentTime > 15) {
     S.counted = true; const id = S.queue[S.qi];
     if (id) { const p = store.plays[id] || { n: 0, last: 0 }; p.n++; p.last = Date.now(); store.plays[id] = p; save('plays'); }
@@ -421,7 +424,7 @@ function songRow(list, label) {
       cov(s, 40),
       h('div', { class: 't' }, s.title),
       h('div', { class: 'a' }, s.artist),
-      h('div', { class: 'al' }, s.album),
+      h('div', { class: 'al', title: new Date(s.added).toLocaleString('es') }, S.sortKey === 'added' || store.sortKey === 'added' ? new Date(s.added).toLocaleString('es', { dateStyle: 'medium', timeStyle: 'medium' }) : s.album),
       h('button', { class: 'ibtn heart' + (isFav(s.id) ? ' on' : ''), onclick: (e) => { e.stopPropagation(); toggleFav(s.id); row.querySelector('.heart').classList.toggle('on', isFav(s.id)); row.querySelector('.heart').replaceChildren(icon('heart', 18, isFav(s.id))); } }, icon('heart', 18, isFav(s.id))),
       h('div', { class: 'd' }, fmt(s.dur)));
     row.addEventListener('dblclick', () => playList(list, s.id, label));
@@ -441,6 +444,7 @@ function songMenu(x, y, s, list, label) {
     '-',
     { label: 'Ir al álbum', fn: () => go({ name: 'detail', type: 'album', key: s.album }) },
     { label: 'Ir al artista', fn: () => go({ name: 'detail', type: 'artist', key: s.artist }) },
+    ...(window.FX ? FX.coverItems(s) : []),
     { label: 'Mostrar en el Explorador', fn: () => API.showInFolder(s.path) }
   ];
   if (S.view.name === 'detail' && S.view.type === 'playlist') {
@@ -450,6 +454,7 @@ function songMenu(x, y, s, list, label) {
 }
 function markPlaying() {
   const cur = S.queue[S.qi];
+  document.querySelectorAll('.sc[data-id]').forEach((r) => r.classList.toggle('cur', r.dataset.id === cur));
   document.querySelectorAll('.row[data-id]').forEach((r) => r.classList.toggle('cur', r.dataset.id === cur));
   document.querySelectorAll('.qrow[data-id]').forEach((r) => r.classList.toggle('cur', r.dataset.id === cur));
 }
@@ -480,6 +485,7 @@ function renderTop(title, opts = {}) {
       Object.entries(SORTS).map(([k, v]) => h('option', { value: k, selected: store.sortKey === k }, v)));
     top.append(sel, h('button', { class: 'ibtn', title: store.sortAsc ? 'Ascendente' : 'Descendente', onclick: () => { store.sortAsc = !store.sortAsc; save('sortAsc'); render(); } }, icon(store.sortAsc ? 'back' : 'back').cloneNode(true)));
     top.lastChild.firstChild.style.transform = store.sortAsc ? 'rotate(90deg)' : 'rotate(-90deg)';
+    if (window.FX) top.append(FX.viewSelect());
   }
   if (opts.search) {
     const inp = h('input', { id: 'q', placeholder: 'Buscar título, artista o álbum', value: S.query, oninput: (e) => { S.query = e.target.value; clearTimeout(S._qt); S._qt = setTimeout(() => { const pos = e.target.selectionStart; render(true); const q = $('#q'); q.focus(); q.setSelectionRange(pos, pos); }, 160); } });
@@ -537,6 +543,7 @@ function songTable(list, label) {
   frag.append(vlist(list, songRow(list, label), 56));
   return frag;
 }
+function songCollection(list, label) { return window.FX && store.viewMode > 0 ? FX.collection(list, label) : songTable(list, label); }
 function viewSongs(view, keepTop) {
   if (!keepTop) renderTop('Canciones', { sort: true, search: true });
   const list = sortSongs(filterSongs(S.songs));
@@ -544,7 +551,7 @@ function viewSongs(view, keepTop) {
   if (!S.query) { const rc = resumeCard(); if (rc) view.append(rc); view.append(mixesBar()); }
   view.append(h('div', { class: 'count' }, `${list.length} canciones` + (S.query ? ' encontradas' : '')));
   if (!list.length) { view.append(emptyState('search', 'Sin resultados', 'Prueba con otra búsqueda.')); return; }
-  view.append(songTable(list, 'Canciones'));
+  view.append(songCollection(list, 'Canciones'));
 }
 function viewFavs(view, keepTop) {
   if (!keepTop) renderTop('Favoritas', { sort: true, search: true });
@@ -552,7 +559,7 @@ function viewFavs(view, keepTop) {
   if (!list.length) { view.append(emptyState('heart', 'Sin favoritas', 'Pulsa el corazón en una canción para marcarla.')); return; }
   view.append(h('div', { class: 'mixes' }, h('button', { class: 'btn', onclick: () => playList(list, null, 'Favoritas') }, icon('play', 18), 'Reproducir'), h('button', { class: 'btn ghost', onclick: () => playList(list, null, 'Favoritas', true) }, icon('shuffle', 18), 'Aleatorio')));
   view.append(h('div', { class: 'count' }, `${list.length} favoritas`));
-  view.append(songTable(list, 'Favoritas'));
+  view.append(songCollection(list, 'Favoritas'));
 }
 function viewAlbums(view, keepTop) {
   if (!keepTop) renderTop('Álbumes', { search: true });
@@ -683,6 +690,7 @@ function viewSettings(view) {
   sc.append(fl);
   const ap = h('div', { class: 'panelc' }, h('h3', null, 'Apariencia'), h('div', { class: 'set' }, icon('palette', 20), h('div', { class: 'lbl' }, 'Tema', h('small', null, (window.MUSE_THEMES.find((t) => t.id === store.theme) || {}).name || '')), h('button', { class: 'btn ghost', onclick: () => nav('themes') }, 'Cambiar')));
   sc.append(ap);
+  if (window.FX) sc.append(FX.settingsPanel());
   const inf = h('div', { class: 'panelc' }, h('h3', null, 'Acerca de'), h('div', { id: 'about', style: 'color:var(--dim)' }, 'Muse para Windows'));
   sc.append(inf);
   API.info().then((i) => { const a = $('#about'); if (a) a.textContent = 'Muse para Windows · versión ' + i.version + ' · tu música se queda en tu PC.'; });
@@ -731,8 +739,8 @@ function updateBar() {
   const id = S.queue[S.qi], s = id && getSong(id);
   np.replaceChildren();
   if (s) {
-    const c = cov(s, 62); c.addEventListener('click', () => { go({ name: 'detail', type: 'album', key: s.album }); });
-    np.append(c, h('div', { class: 'meta' }, h('div', { class: 'tt' }, s.title), h('div', { class: 'ar' }, s.artist)),
+    const c = cov(s, 62); c.addEventListener('click', openPlayer);
+    np.append(c, h('div', { class: 'meta', style: 'cursor:pointer', onclick: openPlayer }, h('div', { class: 'tt' }, s.title), h('div', { class: 'ar' }, s.artist)),
       h('button', { class: 'ibtn' + (isFav(s.id) ? ' on' : ''), title: 'Favorita', onclick: () => toggleFav(s.id) }, icon('heart', 20, isFav(s.id))));
   } else np.append(h('div', { class: 'ar' }, 'Elige una canción para empezar'));
   const pl = $('#b-play'); if (pl) pl.replaceChildren(icon(S.playing ? 'pause' : 'play', 24));
@@ -741,7 +749,8 @@ function updateBar() {
   const bt = $('#b-boost'); if (bt) { bt.textContent = store.boost ? '+' + store.boost + ' dB' : ''; bt.style.display = store.boost ? '' : 'none'; }
   const tm = $('#b-timer'); if (tm) tm.classList.toggle('on', !!(S.sleepEnd || S.sleepTrack));
   const q = $('#b-queue'); if (q) q.classList.toggle('on', S.queueOpen);
-  paintSeek();
+  paintSeek(); if (S.playerOpen) renderPlayer();
+  if (window.FX) FX.onBar();
 }
 function paintSeek() {
   if (seeking) return;
@@ -750,6 +759,46 @@ function paintSeek() {
   const f = d ? Math.min(1, t / d) : 0;
   sk.value = f * 1000; sk.style.setProperty('--p', f * 100 + '%');
   $('#t-cur').textContent = fmt(t); $('#t-dur').textContent = fmt(d);
+  const ps = $('#pseek');
+  if (ps && !pseeking) { ps.value = f * 1000; ps.style.setProperty('--p', f * 100 + '%'); $('#pt-cur').textContent = fmt(t); $('#pt-dur').textContent = fmt(d); }
+}
+
+// ───────────────────────── pantalla «Reproduciendo» ─────────────────────────
+let pseeking = false;
+function openPlayer() { if (!S.queue.length) return; S.playerOpen = true; renderPlayer(); }
+function closePlayer() { S.playerOpen = false; const p = $('#pfull'); if (p) p.remove(); }
+function renderPlayer() {
+  const s = getSong(S.queue[S.qi]); if (!s) { closePlayer(); return; }
+  let p = $('#pfull');
+  if (!p) { p = h('div', { id: 'pfull' }); p.addEventListener('mousedown', (e) => { if (e.target === p) closePlayer(); }); document.body.append(p); }
+  p.replaceChildren();
+  const big = cov(s, 340);
+  const dur = audio.duration || s.dur || 0;
+  const card = h('div', { class: 'pcard' },
+    h('div', { class: 'phead' }, h('button', { class: 'ibtn', title: 'Cerrar (Esc)', onclick: closePlayer }, icon('close', 22)), h('span', null, 'REPRODUCIENDO'), h('span', { style: 'width:40px' })),
+    h('div', { class: 'pcov' }, window.FX ? FX.carousel(s, big) : big),
+    h('div', { class: 'pinfo' }, h('div', { style: 'min-width:0' }, h('div', { class: 'pt' }, s.title), h('div', { class: 'pa' }, s.artist)),
+      h('button', { class: 'ibtn' + (isFav(s.id) ? ' on' : ''), title: 'Favorita', onclick: () => toggleFav(s.id) }, icon('heart', 28, isFav(s.id)))),
+    h('input', { type: 'range', class: 'sl', id: 'pseek', min: 0, max: 1000, value: 0,
+      oninput: (e) => { pseeking = true; e.target.style.setProperty('--p', e.target.value / 10 + '%'); $('#pt-cur').textContent = fmt((e.target.value / 1000) * (audio.duration || 0)); },
+      onchange: (e) => { seek((e.target.value / 1000) * (audio.duration || 0)); pseeking = false; } }),
+    h('div', { class: 'ptimes' }, h('span', { id: 'pt-cur' }, '0:00'),
+      h('span', { class: 'skips' }, h('button', { onclick: () => seek(audio.currentTime - 10) }, '−10 s'), h('button', { onclick: () => seek(audio.currentTime + 10) }, '+10 s')),
+      h('span', { id: 'pt-dur' }, fmt(dur))),
+    h('div', { class: 'pctl' },
+      h('button', { class: 'ibtn' + (store.shuffle ? ' on' : ''), onclick: () => setShuffle(!store.shuffle) }, icon('shuffle', 26)),
+      h('button', { class: 'ibtn', onclick: prev }, icon('prev', 34)),
+      h('button', { class: 'play big', onclick: toggle }, icon(S.playing ? 'pause' : 'play', 34)),
+      h('button', { class: 'ibtn', onclick: () => next(false) }, icon('next', 34)),
+      h('button', { class: 'ibtn' + (store.repeat > 0 ? ' on' : ''), onclick: cycleRepeat }, icon(store.repeat === 1 ? 'repeat1' : 'repeat', 26))),
+    h('div', { class: 'pbot' },
+      h('button', { class: 'ibtn', title: 'Cola', onclick: () => { closePlayer(); if (!S.queueOpen) toggleQueue(); } }, icon('queue', 24)),
+      h('button', { class: 'ibtn' + (S.sleepEnd || S.sleepTrack ? ' on' : ''), title: 'Temporizador', onclick: (e) => sleepMenu(e) }, icon('timer', 24)),
+      h('button', { class: 'ibtn', title: 'Velocidad ' + store.speed + '×', onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); showMenu(r.left - 20, r.top - 250, [0.75, 0.9, 1, 1.1, 1.25, 1.5, 2].map((v) => ({ label: v + '×' + (store.speed === v ? '  ✓' : ''), fn: () => { setSpeed(v); renderPlayer(); } }))); } }, icon('speed', 24)),
+      h('button', { class: 'ibtn', title: 'Ecualizador', onclick: () => { closePlayer(); nav('eq'); } }, icon('tune', 24)),
+      h('button', { class: 'ibtn', title: 'Añadir a una lista', onclick: () => pickPlaylist([s.id]) }, icon('lists', 24))));
+  p.append(card);
+  paintSeek();
 }
 
 // ───────────────────────── cola ─────────────────────────
@@ -801,7 +850,7 @@ async function useMusicFolder() { const i = await API.info(); store.folders = [i
 document.addEventListener('keydown', (e) => {
   const tag = (e.target.tagName || '').toLowerCase();
   const typing = tag === 'input' && e.target.type !== 'range' || tag === 'textarea';
-  if (e.key === 'Escape') { hideMenu(); closeModal(); if (S.queueOpen) toggleQueue(); else if (!typing && S.view.name === 'detail') back(); if (typing) e.target.blur(); return; }
+  if (e.key === 'Escape') { hideMenu(); closeModal(); if (S.playerOpen) { closePlayer(); return; } if (S.queueOpen) toggleQueue(); else if (!typing && S.view.name === 'detail') back(); if (typing) e.target.blur(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); if (!['songs', 'albums', 'artists', 'favs'].includes(S.view.name)) nav('songs'); const q = $('#q'); if (q) { q.focus(); q.select(); } return; }
   if (typing) return;
   const ctrl = e.ctrlKey || e.metaKey;
