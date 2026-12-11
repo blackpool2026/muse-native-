@@ -4,6 +4,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 const { pathToFileURL } = require('url');
 const crypto = require('crypto');
+const { Readable } = require('stream');
 
 let mm = null;
 function meta() { if (!mm) mm = require('music-metadata'); return mm; }
@@ -191,7 +192,7 @@ function createBubble() {
   bubbleWin = new BrowserWindow({
     width: BW, height: BW, x: bubbleBase.x, y: bubbleBase.y,
     frame: false, transparent: true, backgroundColor: '#00000000', resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
-    alwaysOnTop: true, skipTaskbar: true, focusable: false, hasShadow: false, show: false,
+    alwaysOnTop: true, skipTaskbar: true, focusable: true, hasShadow: false, acceptFirstMouse: true, show: false,
     webPreferences: { preload: path.join(__dirname, 'preload-bubble.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
   });
   bubbleWin.setAlwaysOnTop(true, 'screen-saver');
@@ -293,14 +294,31 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  const MIME = { '.mp3': 'audio/mpeg', '.flac': 'audio/flac', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.opus': 'audio/ogg', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.wav': 'audio/wav', '.webm': 'audio/webm', '.mp4': 'video/mp4' };
+  // Sirve el archivo con soporte completo de "Range": sin esto, al adelantar la canción
+  // el reproductor no puede saltar y vuelve al inicio.
   protocol.handle('muse-file', async (req) => {
     try {
       const p = new URL(req.url).searchParams.get('p') || '';
-      if (!EXTS.has(path.extname(p).toLowerCase())) return new Response('forbidden', { status: 403 });
-      const r = await net.fetch(pathToFileURL(p).href, { headers: req.headers });
-      const headers = new Headers(r.headers);
-      headers.set('Access-Control-Allow-Origin', '*');
-      return new Response(r.body, { status: r.status, statusText: r.statusText, headers });
+      const ext = path.extname(p).toLowerCase();
+      if (!EXTS.has(ext)) return new Response('forbidden', { status: 403 });
+      const st = await fs.promises.stat(p);
+      const size = st.size;
+      const base = { 'Access-Control-Allow-Origin': '*', 'Accept-Ranges': 'bytes', 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': 'no-store' };
+      const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') || '');
+      let start = 0, end = size - 1, status = 200;
+      if (m && (m[1] !== '' || m[2] !== '')) {
+        if (m[1] === '') { start = Math.max(0, size - parseInt(m[2], 10)); }
+        else { start = parseInt(m[1], 10); if (m[2] !== '') end = Math.min(end, parseInt(m[2], 10)); }
+        if (!(start <= end) || start >= size) return new Response('range', { status: 416, headers: { ...base, 'Content-Range': 'bytes */' + size } });
+        status = 206;
+      }
+      const len = end - start + 1;
+      const headers = { ...base, 'Content-Length': String(len) };
+      if (status === 206) headers['Content-Range'] = `bytes ${start}-${end}/${size}`;
+      if (req.method === 'HEAD') return new Response(null, { status, headers });
+      const body = Readable.toWeb(fs.createReadStream(p, { start, end }));
+      return new Response(body, { status, headers });
     } catch (_) { return new Response('not found', { status: 404 }); }
   });
   Menu.setApplicationMenu(null);

@@ -29,6 +29,8 @@ const btns = $('#btns');
 const bPrev = mkBtn('prev', 'prev', 18), bPlay = mkBtn('toggle', 'play', 20, 'main'), bNext = mkBtn('next', 'next', 18), bOpen = mkBtn('open', 'open', 17);
 btns.append(bPrev, bPlay, bNext, bOpen);
 $('#ov').append(ic('play', 22));
+$('#meta').addEventListener('click', () => B.cmd('open'));
+$('#meta').style.cursor = 'pointer';
 
 function paint(p) {
   Object.assign(st, p || {});

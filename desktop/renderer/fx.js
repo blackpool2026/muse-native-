@@ -82,10 +82,20 @@ const FX = (() => {
   });
 
   // ───────── estilos de vista ─────────
+  // menú desplegable propio (en vez del <select> del sistema), con el estilo de la app
+  function dropdown(opts, cur, fn, prefix, wide) {
+    const lab = h('span', { class: 'ddl' }, (prefix ? prefix + ': ' : '') + opts[cur]);
+    const b = h('button', { class: 'sortsel dd' + (wide ? ' wide' : ''), title: prefix || '' }, lab, icon('down', 14));
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const r = b.getBoundingClientRect();
+      showMenu(wide ? r.left : r.right - 220, r.bottom + 6, opts.map((o, i) => ({ label: o, check: i === cur, fn: () => { fn(i); } })));
+      $('#menu').style.minWidth = Math.max(r.width, 200) + 'px';
+    };
+    return b;
+  }
   function viewSelect() {
-    const sel = h('select', { class: 'sortsel', title: 'Estilo de vista', onchange: (e) => { store.viewMode = +e.target.value; save('viewMode'); render(); } },
-      VIEWS.map((v, i) => h('option', { value: i, selected: (store.viewMode || 0) === i }, 'Vista: ' + v)));
-    return sel;
+    return dropdown(VIEWS, store.viewMode || 0, (i) => { store.viewMode = i; save('viewMode'); render(); }, 'Vista');
   }
   function covFill(song, size) {
     const e = h('div', { class: 'cov fill', style: `--c1:hsl(${hue(song.album)} 45% 38%);--c2:hsl(${(hue(song.album) + 50) % 360} 50% 18%)` });
@@ -159,7 +169,7 @@ const FX = (() => {
 
   // ───────── ajustes ─────────
   function settingsPanel() {
-    const sel = (opts, cur, fn) => h('select', { class: 'sortsel', onchange: (e) => fn(+e.target.value) }, opts.map((o, i) => h('option', { value: i, selected: cur === i }, o)));
+    const sel = (opts, cur, fn) => { const d = dropdown(opts, cur, (i) => { fn(i); d.replaceWith(sel(opts, i, fn)); }, '', true); return d; };
     const row = (lbl, sub, ctl) => h('div', { class: 'set' }, h('div', { class: 'lbl' }, lbl, sub ? h('small', null, sub) : null), ctl);
     const p = h('div', { class: 'panelc' }, h('h3', null, 'Efectos y mini reproductor'),
       row('Efectos visuales', 'Animaciones, rebotes y fondo vivo', sel(['Automático', 'Reducidos', 'Completos'], store.fx || 0, (v) => { store.fx = v; save('fx'); applyFxMode(); })),
@@ -179,6 +189,6 @@ const FX = (() => {
   applyFxMode();
   const cur = getSong(S.queue[S.qi]); if (cur) paintCover(cur);
   setTimeout(() => { render(); renderBar(); }, 0);
-  return { onTrack, onBar, onTime, viewSelect, collection, carousel, coverItems, settingsPanel };
+  return { onTrack, onBar, onTime, viewSelect, dropdown, collection, carousel, coverItems, settingsPanel };
 })();
 window.FX = FX;

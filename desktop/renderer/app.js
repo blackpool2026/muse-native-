@@ -18,6 +18,7 @@ function h(tag, attrs, ...kids) {
   return e;
 }
 const ICONS = {
+  down: 'M6,9L12,15L18,9',
   play: 'M7,4.5L19.5,12L7,19.5Z', pause: 'M7,4.5h3v15H7z M14,4.5h3v15h-3z',
   next: 'M6,5L16,12L6,19Z M19,5L19,19', prev: 'M18,5L8,12L18,19Z M5,5L5,19',
   shuffle: 'M16,3h5v5 M4,20L21,3 M21,16v5h-5 M15,15L21,21 M4,4L9,9',
@@ -183,7 +184,7 @@ function showMenu(x, y, items) {
   const m = $('#menu'); m.innerHTML = '';
   for (const it of items) {
     if (it === '-') { m.append(h('hr')); continue; }
-    m.append(h('button', { class: it.danger ? 'danger' : '', onclick: () => { hideMenu(); it.fn(); } }, it.label));
+    m.append(h('button', { class: (it.danger ? 'danger ' : '') + (it.check ? 'on' : ''), onclick: () => { hideMenu(); it.fn(); } }, it.check != null ? h('i', { class: 'ck' }, it.check ? '✓' : '') : null, h('span', null, it.label)));
   }
   m.classList.remove('hidden');
   const r = m.getBoundingClientRect();
@@ -481,8 +482,8 @@ function renderTop(title, opts = {}) {
   if (opts.back) top.append(h('button', { class: 'ibtn', onclick: back, title: 'Volver' }, icon('back')));
   top.append(h('h1', null, title));
   if (opts.sort) {
-    const sel = h('select', { class: 'sortsel', onchange: (e) => { store.sortKey = e.target.value; save('sortKey'); render(); } },
-      Object.entries(SORTS).map(([k, v]) => h('option', { value: k, selected: store.sortKey === k }, v)));
+    const keys = Object.keys(SORTS);
+    const sel = !window.FX ? h('span') : FX.dropdown(keys.map((k) => SORTS[k]), Math.max(0, keys.indexOf(store.sortKey)), (i) => { store.sortKey = keys[i]; save('sortKey'); render(); }, 'Ordenar');
     top.append(sel, h('button', { class: 'ibtn', title: store.sortAsc ? 'Ascendente' : 'Descendente', onclick: () => { store.sortAsc = !store.sortAsc; save('sortAsc'); render(); } }, icon(store.sortAsc ? 'back' : 'back').cloneNode(true)));
     top.lastChild.firstChild.style.transform = store.sortAsc ? 'rotate(90deg)' : 'rotate(-90deg)';
     if (window.FX) top.append(FX.viewSelect());
