@@ -42,7 +42,7 @@ fun DetailScreen(vm: MuseViewModel, ui: PlayerUi, route: Route) {
             title = a?.name ?: "Álbum"; list = a?.songs ?: emptyList()
         }
         is Route.Artist -> {
-            val a = vm.artists.firstOrNull { it.name == route.name }
+            val a = vm.artists.firstOrNull { it.name.trim().equals(route.name.trim(), ignoreCase = true) }
             title = route.name; list = vm.sortSongs(a?.songs ?: emptyList())
         }
         is Route.Folder -> {

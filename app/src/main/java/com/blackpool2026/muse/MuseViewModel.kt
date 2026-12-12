@@ -16,6 +16,8 @@ import com.blackpool2026.muse.data.ArtistInfo
 import com.blackpool2026.muse.data.CoverSearch
 import com.blackpool2026.muse.data.Covers
 import com.blackpool2026.muse.data.FolderInfo
+import com.blackpool2026.muse.data.plural
+import com.blackpool2026.muse.data.sortKey
 import com.blackpool2026.muse.data.Id3
 import com.blackpool2026.muse.data.TagWriter
 import com.blackpool2026.muse.data.Library
@@ -150,11 +152,13 @@ class MuseViewModel(app: Application) : AndroidViewModel(app) {
                     val artistSet = v.map { it.artist }.distinct()
                     AlbumInfo(k, v[0].album, if (artistSet.size == 1) artistSet[0] else "Varios artistas",
                         v.sortedWith(compareBy<Song>({ it.track }, { it.title })))
-                }.sortedWith { a, b -> collator.compare(a.name, b.name) }
-                val ar = list.groupBy { it.artist }.map { (n, v) ->
+                }.sortedWith { a, b -> collator.compare(sortKey(a.name), sortKey(b.name)) }
+                // "AI Soundtracks Studio" y "AI SOUNDTRACKS STUDIO" son el mismo artista: se unen sin importar mayúsculas.
+                val ar = list.groupBy { it.artist.trim().lowercase() }.map { (_, v) ->
+                    val n = v.groupingBy { it.artist }.eachCount().maxByOrNull { it.value }!!.key
                     ArtistInfo(n, v, v.map { it.albumKey }.distinct().size)
                 }.sortedWith { a, b ->
-                    if (a.name == UNKNOWN_ARTIST) 1 else if (b.name == UNKNOWN_ARTIST) -1 else collator.compare(a.name, b.name)
+                    if (a.name == UNKNOWN_ARTIST) 1 else if (b.name == UNKNOWN_ARTIST) -1 else collator.compare(sortKey(a.name), sortKey(b.name))
                 }
                 val fo = list.groupBy { it.folder }.map { (p, v) -> FolderInfo(p, v) }
                     .sortedWith { a, b -> collator.compare(a.name, b.name) }
@@ -465,6 +469,26 @@ class MuseViewModel(app: Application) : AndroidViewModel(app) {
                 } catch (_: Throwable) { false }
             }
             toast(if (ok) "Copia de seguridad guardada" else "No se pudo guardar la copia")
+        }
+    }
+
+    /** Guarda en un archivo la fecha en que se descargó cada canción, para que Muse en la PC la conserve. */
+    fun exportDates(uri: Uri) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                try {
+                    val arr = org.json.JSONArray()
+                    for (s in Library.all) {
+                        val a = if (s.dateAdded < 100_000_000_000L) s.dateAdded * 1000 else s.dateAdded
+                        val m = try { File(s.path).lastModified() } catch (_: Throwable) { 0L }
+                        val d = listOf(a, m).filter { it > 0 }.minOrNull() ?: continue
+                        arr.put(org.json.JSONObject().put("n", s.path.substringAfterLast('/')).put("s", s.size).put("d", d))
+                    }
+                    val json = org.json.JSONObject().put("muse_dates", 1).put("items", arr).toString()
+                    ctx.contentResolver.openOutputStream(uri, "wt")?.use { it.write(json.toByteArray(Charsets.UTF_8)) } != null
+                } catch (_: Throwable) { false }
+            }
+            toast(if (ok) "Fechas guardadas en muse-fechas.json (revisa la carpeta Descargas)" else "No se pudo guardar el archivo")
         }
     }
 

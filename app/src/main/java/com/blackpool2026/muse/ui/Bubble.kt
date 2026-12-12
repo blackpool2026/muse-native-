@@ -119,7 +119,9 @@ fun MiniBubble(vm: MuseViewModel, ui: PlayerUi) {
         val sizePx = with(density) { bubble.toPx() }
         val mPx = with(density) { 10.dp.toPx() }
         val spanX = (with(density) { maxWidth.toPx() } - sizePx - 2 * mPx).coerceAtLeast(1f)
-        val spanY = (with(density) { maxHeight.toPx() } - sizePx - 2 * mPx).coerceAtLeast(1f)
+        // margen inferior mayor: la muesca de la barra de pestañas sobresale y la burbuja chocaba con ella
+        val mbPx = with(density) { 44.dp.toPx() }
+        val spanY = (with(density) { maxHeight.toPx() } - sizePx - mPx - mbPx).coerceAtLeast(1f)
 
         if (expanded) {
             Box(

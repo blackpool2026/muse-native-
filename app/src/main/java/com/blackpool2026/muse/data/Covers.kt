@@ -193,15 +193,49 @@ object Covers {
                 try {
                     FileOutputStream(f).use { src.compress(Bitmap.CompressFormat.JPEG, 85, it) }
                 } catch (_: Throwable) {}
-                if (b >= 640) { mem.put(memKey, src); return src }
+                if (b >= 640) { val t = trimBars(src); mem.put(memKey, t); return t }
             }
             val bmp = decodeFile(f.absolutePath, b) ?: run {
                 f.delete()
                 return null
             }
-            mem.put(memKey, bmp)
-            return bmp
+            val t = trimBars(bmp)
+            mem.put(memKey, t)
+            return t
         }
+    }
+
+    // ───── bordes negros de las miniaturas de video ─────
+    private fun dark(p: Int) = ((p shr 16) and 255) < 28 && ((p shr 8) and 255) < 28 && (p and 255) < 28
+    private fun rowDark(b: Bitmap, y: Int): Boolean {
+        val step = maxOf(1, b.width / 48); var x = 0
+        while (x < b.width) { if (!dark(b.getPixel(x, y))) return false; x += step }
+        return true
+    }
+    private fun colDark(b: Bitmap, x: Int): Boolean {
+        val step = maxOf(1, b.height / 48); var y = 0
+        while (y < b.height) { if (!dark(b.getPixel(x, y))) return false; y += step }
+        return true
+    }
+
+    /** Recorta las franjas negras de arriba/abajo (o a los lados) que traen las miniaturas de video.
+     *  Si la imagen entera es oscura no toca nada, para no estropear portadas negras de verdad. */
+    fun trimBars(src: Bitmap): Bitmap {
+        val w = src.width; val h = src.height
+        if (w < 48 || h < 48) return src
+        var darkCenter = 0; var n = 0
+        for (i in 1..7) for (j in 1..7) { n++; if (dark(src.getPixel(w * i / 8, h * j / 8))) darkCenter++ }
+        if (darkCenter * 100 / n > 55) return src
+        var top = 0; while (top < h / 3 && rowDark(src, top)) top++
+        var bot = 0; while (bot < h / 3 && rowDark(src, h - 1 - bot)) bot++
+        var left = 0; while (left < w / 3 && colDark(src, left)) left++
+        var right = 0; while (right < w / 3 && colDark(src, w - 1 - right)) right++
+        val t = if (top >= h * 0.04f) top else 0
+        val bt = if (bot >= h * 0.04f) bot else 0
+        val l = if (left >= w * 0.04f) left else 0
+        val r = if (right >= w * 0.04f) right else 0
+        if (t + bt + l + r == 0) return src
+        return try { Bitmap.createBitmap(src, l, t, w - l - r, h - t - bt) } catch (_: Throwable) { src }
     }
 
     fun clearAll() {

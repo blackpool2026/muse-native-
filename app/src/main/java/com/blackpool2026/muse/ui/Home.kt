@@ -59,6 +59,8 @@ import com.blackpool2026.muse.data.Playlist
 import com.blackpool2026.muse.data.Song
 import com.blackpool2026.muse.data.Store
 import com.blackpool2026.muse.data.fmtTime
+import com.blackpool2026.muse.data.plural
+import com.blackpool2026.muse.data.sortKey
 import com.blackpool2026.muse.player.PlayerUi
 
 private val TAB_TITLES = listOf("Canciones", "Álbumes", "Artistas", "Listas", "Favoritas")
@@ -227,10 +229,10 @@ fun HomeTop(vm: MuseViewModel) {
     }
     val totalMs = shown.sumOf { it.durationMs }
     val sub = when (vm.tab) {
-        0, 4 -> "${shown.size} canciones" + (if (totalMs >= 3_600_000L) " · ${totalMs / 3_600_000L} h" else "")
-        1 -> "$count álbumes"
-        2 -> "$count artistas"
-        else -> "$count listas"
+        0, 4 -> plural(shown.size, "canción", "canciones") + (if (totalMs >= 3_600_000L) " · ${totalMs / 3_600_000L} h" else "")
+        1 -> plural(count, "álbum", "álbumes")
+        2 -> plural(count, "artista", "artistas")
+        else -> plural(count, "lista", "listas")
     }
     var playOpen by remember { mutableStateOf(false) }
     TopBar(TAB_TITLES[vm.tab], null, sub) {
@@ -267,7 +269,7 @@ fun HomeTop(vm: MuseViewModel) {
             }
         }
         // El icono muestra lo que se obtiene al tocarlo: en lista aparece la cuadrícula y en cuadrícula, la lista.
-        if (vm.tab == 0) Box {
+        if (vm.tab == 0 || vm.tab == 4) Box {
             IconBtn(I.Grid, { viewOpen = true }, box = 40.dp)
             MuseMenu(viewOpen, { viewOpen = false }) {
                 VIEW_NAMES.forEachIndexed { i, n ->
@@ -449,7 +451,7 @@ fun AlbumsTab(vm: MuseViewModel) {
     if (vm.albums.isEmpty()) { EmptyState(I.Album, "Sin álbumes", "Cuando haya música aparecerá aquí."); return }
     val gs = rememberLazyGridState()
     FastScrollBox(vm.albums.size, { gs.firstVisibleItemIndex }, { gs.scrollToItem(it) },
-        { i -> vm.albums.getOrNull(i)?.name?.trim()?.firstOrNull()?.uppercaseChar()?.let { c -> if (c.isLetter()) c.toString() else "#" } ?: "#" },
+        { i -> vm.albums.getOrNull(i)?.name?.let { sortKey(it) }?.firstOrNull()?.uppercaseChar()?.let { c -> if (c.isLetter()) c.toString() else "#" } ?: "#" },
         Modifier.fillMaxSize()) {
     LazyVerticalGrid(GridCells.Adaptive(150.dp), state = gs, contentPadding = PaddingValues(8.dp, 8.dp, 8.dp, 88.dp), modifier = Modifier.fillMaxSize()) {
         gridItems(vm.albums, key = { it.key }) { a ->
@@ -459,7 +461,7 @@ fun AlbumsTab(vm: MuseViewModel) {
                 BoxSquare { CoverImage(a.songs.first(), 150.dp, Modifier.fillMaxSize(), RoundedCornerShape(12.dp)) }
                 Spacer(Modifier.height(6.dp))
                 MText(a.name, 13, FontWeight.Medium)
-                MText("${a.artist} · ${a.songs.size}", 12, color = LocalMuse.current.textDim)
+                MText("${a.artist} · ${plural(a.songs.size, "canción", "canciones")}", 12, color = LocalMuse.current.textDim)
             }
         }
     }
@@ -472,7 +474,7 @@ fun ArtistsTab(vm: MuseViewModel) {
     if (vm.artists.isEmpty()) { EmptyState(I.Person, "Sin artistas", "Cuando haya música aparecerá aquí."); return }
     val ls = rememberLazyListState()
     FastScrollBox(vm.artists.size, { ls.firstVisibleItemIndex }, { ls.scrollToItem(it) },
-        { i -> vm.artists.getOrNull(i)?.name?.trim()?.firstOrNull()?.uppercaseChar()?.let { c -> if (c.isLetter()) c.toString() else "#" } ?: "#" },
+        { i -> vm.artists.getOrNull(i)?.name?.let { sortKey(it) }?.firstOrNull()?.uppercaseChar()?.let { c -> if (c.isLetter()) c.toString() else "#" } ?: "#" },
         Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), state = ls) {
         itemsIndexed(vm.artists, key = { _, a -> a.name }) { _, a ->
@@ -484,7 +486,7 @@ fun ArtistsTab(vm: MuseViewModel) {
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     MText(a.name, 16, FontWeight.Medium)
-                    MText("${a.songs.size} canciones · ${a.albums} álbumes", 13, color = t.textDim)
+                    MText("${plural(a.songs.size, "canción", "canciones")} · ${plural(a.albums, "álbum", "álbumes")}", 13, color = t.textDim)
                 }
             }
         }
@@ -532,11 +534,11 @@ fun PlaylistsTab(vm: MuseViewModel) {
             item { MText("Aún no tienes listas. Crea una o añade canciones con la selección múltiple.", 13, color = LocalMuse.current.textDim, modifier = Modifier.padding(16.dp), maxLines = 3) }
         }
         itemsIndexed(vm.playlists, key = { _, p -> p.id }) { _, p ->
-            ListRow(I.Lists, p.name, "${p.ids.size} canciones") { vm.push(Route.Playlist(p.id)) }
+            ListRow(I.Lists, p.name, plural(p.ids.size, "canción", "canciones")) { vm.push(Route.Playlist(p.id)) }
         }
         item { SectionTitle("Carpetas") }
         itemsIndexed(vm.folders, key = { _, f -> f.path }) { _, f ->
-            ListRow(I.Folder, f.name, "${f.songs.size} canciones") { vm.push(Route.Folder(f.path)) }
+            ListRow(I.Folder, f.name, plural(f.songs.size, "canción", "canciones")) { vm.push(Route.Folder(f.path)) }
         }
     }
 }

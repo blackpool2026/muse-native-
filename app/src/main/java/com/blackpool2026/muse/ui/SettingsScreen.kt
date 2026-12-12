@@ -163,6 +163,9 @@ fun SettingsMain(vm: MuseViewModel) {
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) vm.exportBackup(uri)
     }
+    val datesLauncher = rememberLauncherForActivityResult(CreateInDownloads("application/json")) { uri ->
+        if (uri != null) vm.exportDates(uri)
+    }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.importBackup(uri)
     }
@@ -206,6 +209,7 @@ fun SettingsMain(vm: MuseViewModel) {
                 }
             }
             row { ListRow(I.Share, "Exportar copia de seguridad", "Favoritas, listas, estadísticas y ajustes") { exportLauncher.launch("muse-copia.json") } }
+            row { ListRow(I.Timer, "Exportar fechas de las canciones", "Se guarda en Descargas como muse-fechas.json; cópialo a la PC") { datesLauncher.launch("muse-fechas.json") } }
             row { ListRow(I.Add, "Importar copia de seguridad", "Restaura lo que guardaste antes de desinstalar") { importLauncher.launch(arrayOf("*/*")) } }
             } } }
             item { Column { GroupHeader("Información"); GlassCard {
@@ -217,7 +221,7 @@ fun SettingsMain(vm: MuseViewModel) {
                     Covers.clearAll(); vm.toast("Caché limpiada")
                 }
             }
-            row { ListRow(I.Note, "Muse 3.4", "Reproductor nativo · com.blackpool2026.muse") {} }
+            row { ListRow(I.Note, "Muse 3.6", "Reproductor nativo · com.blackpool2026.muse") {} }
             } } }
         }
     }
@@ -328,4 +332,15 @@ fun ThemeSwatch(d: ThemeDef, selected: Boolean, onClick: () -> Unit) {
             contentAlignment = Alignment.Center
         ) { Ic(I.Check, t.onAccent, 14.dp) }
     }
+}
+
+/** Como "crear documento", pero el selector se abre ya en la carpeta Descargas para no perder el archivo. */
+class CreateInDownloads(mime: String) : ActivityResultContracts.CreateDocument(mime) {
+    override fun createIntent(context: android.content.Context, input: String): android.content.Intent =
+        super.createIntent(context, input).apply {
+            putExtra(
+                android.provider.DocumentsContract.EXTRA_INITIAL_URI,
+                android.net.Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload")
+            )
+        }
 }

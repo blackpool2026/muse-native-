@@ -239,7 +239,7 @@ private fun MosaicCard(
             .combinedClickable(onClick = onClick, onLongClick = onLong)
     ) {
         CoverBackdrop(song, Modifier.fillMaxSize(), 0f, 0.dp, 360)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.25f to Color.Transparent, 0.6f to Color.Black.copy(alpha = 0.55f), 1f to Color.Black.copy(alpha = 0.92f))))
         Box(
             Modifier.align(Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(50))
                 .background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 3.dp)
@@ -360,7 +360,7 @@ private fun HeroCard(vm: MuseViewModel, list: List<Song>, idx: Int, playing: Boo
         Modifier.fillMaxWidth().padding(12.dp).height(210.dp).clip(shape).border(1.dp, t.stroke, shape)
     ) {
         CoverBackdrop(song, Modifier.fillMaxSize(), 0.4f, 2.dp, 480)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.7f))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.25f to Color.Transparent, 0.6f to Color.Black.copy(alpha = 0.5f), 1f to Color.Black.copy(alpha = 0.88f))))
         Column(Modifier.align(Alignment.BottomStart).padding(18.dp).fillMaxWidth(0.72f)) {
             MText(if (playing) "SONANDO AHORA" else "DESTACADA", 11, FontWeight.Bold, t.accent)
             MText(song.title, 22, FontWeight.Bold, Color.White, maxLines = 2)

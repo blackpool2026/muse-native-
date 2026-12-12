@@ -1,5 +1,7 @@
 package com.blackpool2026.muse.ui
 
+import com.blackpool2026.muse.data.plural
+import com.blackpool2026.muse.data.sortKey
 import android.graphics.Color as AColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -221,7 +223,7 @@ fun FolderPickerScreen(vm: MuseViewModel) {
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         MText(f.name, 15, FontWeight.Medium)
-                        MText("${f.songs.size} canciones · ${f.path}", 11, color = t.textDim)
+                        MText("${plural(f.songs.size, "canción", "canciones")} · ${f.path}", 11, color = t.textDim)
                     }
                 }
             }

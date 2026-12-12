@@ -55,3 +55,7 @@ fun fmtSize(bytes: Long): String = when {
     bytes >= 1L shl 20 -> "%.1f MB".format(bytes / 1048576.0)
     else -> "%d KB".format(bytes / 1024)
 }
+
+/** Clave para ordenar/agrupar nombres ignorando símbolos y emojis del principio ("*NSYNC" cae en la N). */
+fun sortKey(n: String): String = n.trim().dropWhile { !it.isLetterOrDigit() }.ifEmpty { n.trim() }
+fun plural(n: Int, uno: String, varios: String): String = if (n == 1) "1 $uno" else "$n $varios"
