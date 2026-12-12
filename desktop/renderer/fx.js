@@ -45,11 +45,15 @@ const FX = (() => {
     });
   }
 
+  let curCov = 'none';
+  function syncPfull(p) { p.style.setProperty('--barcov', curCov); }
   async function paintCover(song) {
     const url = await getCover(song, 120);
-    const root = document.documentElement.style;
-    if (!url) { root.setProperty('--barcov', 'none'); return; }
-    root.setProperty('--barcov', `url(${url})`);
+    // La variable solo se pone en la barra y en el reproductor: cambiarla en <html> obligaba a recalcular toda la página.
+    curCov = url ? `url(${url})` : 'none';
+    const bar = document.getElementById('bar'); if (bar) bar.style.setProperty('--barcov', curCov);
+    const pf = document.getElementById('pfull'); if (pf) pf.style.setProperty('--barcov', curCov);
+    if (!url) return;
     const cols = await dominant(url);
     const acc = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#9d8cff';
     const live = document.getElementById('live');
@@ -189,6 +193,6 @@ const FX = (() => {
   applyFxMode();
   const cur = getSong(S.queue[S.qi]); if (cur) paintCover(cur);
   setTimeout(() => { render(); renderBar(); }, 0);
-  return { onTrack, onBar, onTime, viewSelect, dropdown, collection, carousel, coverItems, settingsPanel };
+  return { onTrack, onBar, onTime, viewSelect, dropdown, syncPfull, collection, carousel, coverItems, settingsPanel };
 })();
 window.FX = FX;

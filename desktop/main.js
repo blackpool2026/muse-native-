@@ -1,4 +1,4 @@
-const { screen, app, BrowserWindow, ipcMain, dialog, shell, nativeImage, Menu, protocol, net } = require('electron');
+const { screen, app, BrowserWindow, ipcMain, dialog, shell, nativeImage, Menu, protocol, net, nativeTheme } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const fsp = fs.promises;
@@ -132,30 +132,46 @@ ipcMain.handle('cover:set', async (e, p) => {
 ipcMain.handle('cover:clear', async (e, p) => {
   try { await fsp.unlink(customCover(p)); return true; } catch (_) { return false; }
 });
+const ccDir = path.join(app.getPath('userData'), 'ccache');
+fs.mkdirSync(ccDir, { recursive: true });
+async function computeCover(p, size) {
+  let buf = null, hasAlbum = false;
+  try { buf = await fsp.readFile(customCover(p)); } catch (_) {}
+  if (!buf) try {
+    const md = await meta().parseFile(p, { duration: false, skipPostHeaders: true });
+    hasAlbum = !!md.common.album;
+    const pic = meta().selectCover(md.common.picture);
+    if (pic) buf = Buffer.from(pic.data);
+  } catch (_) {}
+  // La imagen de la carpeta solo se usa si la canción pertenece a un álbum real; si no, todas las
+  // canciones sueltas de una misma carpeta acababan con la misma portada.
+  if (!buf && hasAlbum) {
+    const dir = path.dirname(p);
+    const ents = await fsp.readdir(dir).catch(() => []);
+    const hit = ents.find((n) => /\.(jpe?g|png)$/i.test(n) && COVER_NAMES.some((c) => n.toLowerCase().startsWith(c)));
+    if (hit) buf = await fsp.readFile(path.join(dir, hit));
+  }
+  if (!buf) return null;
+  let img = nativeImage.createFromBuffer(buf);
+  if (img.isEmpty()) return null;
+  const s = img.getSize();
+  if (size && s.width > size) img = img.resize({ width: size, quality: 'good' });
+  return img.toJPEG(82);
+}
+// Las portadas ya procesadas se guardan en disco: abrir una vista grande ya no vuelve a leer cada canción.
 ipcMain.handle('library:cover', async (e, p, size) => {
   try {
-    let buf = null, hasAlbum = false;
-    try { buf = await fsp.readFile(customCover(p)); } catch (_) {}
-    if (!buf) try {
-      const md = await meta().parseFile(p, { duration: false, skipPostHeaders: true });
-      hasAlbum = !!md.common.album;
-      const pic = meta().selectCover(md.common.picture);
-      if (pic) buf = Buffer.from(pic.data);
-    } catch (_) {}
-    // La imagen de la carpeta solo se usa si la canción pertenece a un álbum real; si no, todas las
-    // canciones sueltas de una misma carpeta acababan con la misma portada.
-    if (!buf && hasAlbum) {
-      const dir = path.dirname(p);
-      const ents = await fsp.readdir(dir).catch(() => []);
-      const hit = ents.find((n) => /\.(jpe?g|png)$/i.test(n) && COVER_NAMES.some((c) => n.toLowerCase().startsWith(c)));
-      if (hit) buf = await fsp.readFile(path.join(dir, hit));
-    }
-    if (!buf) return null;
-    let img = nativeImage.createFromBuffer(buf);
-    if (img.isEmpty()) return null;
-    const s = img.getSize();
-    if (size && s.width > size) img = img.resize({ width: size, quality: 'good' });
-    return 'data:image/jpeg;base64,' + img.toJPEG(82).toString('base64');
+    let a = 0, b = 0;
+    try { a = (await fsp.stat(p)).mtimeMs; } catch (_) {}
+    try { b = (await fsp.stat(customCover(p))).mtimeMs; } catch (_) {}
+    const key = crypto.createHash('sha1').update(p + '|' + size + '|' + a + '|' + b).digest('hex');
+    const cf = path.join(ccDir, key + '.jpg'), nf = path.join(ccDir, key + '.none');
+    try { return 'data:image/jpeg;base64,' + (await fsp.readFile(cf)).toString('base64'); } catch (_) {}
+    try { await fsp.access(nf); return null; } catch (_) {}
+    const out = await computeCover(p, size);
+    if (!out) { fsp.writeFile(nf, '').catch(() => {}); return null; }
+    fsp.writeFile(cf, out).catch(() => {});
+    return 'data:image/jpeg;base64,' + out.toString('base64');
   } catch (_) { return null; }
 });
 
@@ -264,6 +280,7 @@ function createWindow() {
   let X = b.x, Y = b.y;
   const okPos = Number.isFinite(X) && Number.isFinite(Y) && screen.getAllDisplays().some((d) => X >= d.workArea.x - 20 && Y >= d.workArea.y - 20 && X + 200 <= d.workArea.x + d.workArea.width && Y + 100 <= d.workArea.y + d.workArea.height);
   if (!okPos) { X = wa.x + Math.round((wa.width - W) / 2); Y = wa.y + Math.round((wa.height - H) / 2); }
+  nativeTheme.themeSource = 'dark'; // barra de título oscura, como el resto de la app
   win = new BrowserWindow({
     width: W, height: H, x: X, y: Y,
     minWidth: Math.min(900, wa.width), minHeight: Math.min(600, wa.height),

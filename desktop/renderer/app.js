@@ -132,8 +132,8 @@ const coverCache = new Map();
 let coverActive = 0; const coverQ = [];
 function coverKey(s) { return s.path; }
 function pump() {
-  while (coverActive < 4 && coverQ.length) {
-    const job = coverQ.shift(); coverActive++;
+  while (coverActive < 6 && coverQ.length) {
+    const job = coverQ.pop(); // lo último que pidió la pantalla es lo que se está viendo coverActive++;
     API.cover(job.song.path, job.size).then((d) => job.res(d), () => job.res(null)).finally(() => { coverActive--; pump(); });
   }
 }
@@ -276,7 +276,7 @@ async function loadCurrent(autoplay, startPos) {
   if (startPos) audio.addEventListener('loadedmetadata', () => { audio.currentTime = startPos; }, { once: true });
   updateBar(); markPlaying(); renderQueue(); mediaMeta(song);
   if (window.FX) FX.onTrack(song);
-  document.title = song.title + ' — ' + song.artist + ' · Muse';
+  document.title = 'Muse';
   if (autoplay) await play();
   persistLast();
 }
@@ -727,6 +727,7 @@ function updateVolUI() {
   const v = $('#vol'); if (!v) return;
   v.value = store.volume * 100; v.style.setProperty('--p', store.volume * 100 + '%');
   const m = $('#b-mute'); if (m) m.replaceChildren(icon(muted || store.volume === 0 ? 'mute' : 'vol', 20));
+  const pv = $('#pvol'); if (pv) { pv.value = store.volume * 100; pv.style.setProperty('--p', store.volume * 100 + '%'); $('#pvolv').textContent = Math.round(store.volume * 100) + '%'; const pm = $('#pmute'); if (pm) pm.replaceChildren(icon(muted || store.volume === 0 ? 'mute' : 'vol', 22)); }
 }
 function sleepMenu(e) {
   const r = e.currentTarget.getBoundingClientRect();
@@ -771,7 +772,7 @@ function closePlayer() { S.playerOpen = false; const p = $('#pfull'); if (p) p.r
 function renderPlayer() {
   const s = getSong(S.queue[S.qi]); if (!s) { closePlayer(); return; }
   let p = $('#pfull');
-  if (!p) { p = h('div', { id: 'pfull' }); p.addEventListener('mousedown', (e) => { if (e.target === p) closePlayer(); }); document.body.append(p); }
+  if (!p) { p = h('div', { id: 'pfull' }); p.addEventListener('mousedown', (e) => { if (e.target === p) closePlayer(); }); document.body.append(p); if (window.FX) FX.syncPfull(p); }
   p.replaceChildren();
   const big = cov(s, 340);
   const dur = audio.duration || s.dur || 0;
@@ -792,6 +793,10 @@ function renderPlayer() {
       h('button', { class: 'play big', onclick: toggle }, icon(S.playing ? 'pause' : 'play', 34)),
       h('button', { class: 'ibtn', onclick: () => next(false) }, icon('next', 34)),
       h('button', { class: 'ibtn' + (store.repeat > 0 ? ' on' : ''), onclick: cycleRepeat }, icon(store.repeat === 1 ? 'repeat1' : 'repeat', 26))),
+    h('div', { class: 'pvolrow' },
+      h('button', { class: 'ibtn', id: 'pmute', title: 'Silenciar (M)', onclick: toggleMute }, icon(muted || store.volume === 0 ? 'mute' : 'vol', 22)),
+      h('input', { type: 'range', class: 'sl', id: 'pvol', min: 0, max: 100, value: store.volume * 100, style: `--p:${store.volume * 100}%`, oninput: (e) => setVol(e.target.value / 100) }),
+      h('span', { id: 'pvolv', class: 'pvolv' }, Math.round(store.volume * 100) + '%')),
     h('div', { class: 'pbot' },
       h('button', { class: 'ibtn', title: 'Cola', onclick: () => { closePlayer(); if (!S.queueOpen) toggleQueue(); } }, icon('queue', 24)),
       h('button', { class: 'ibtn' + (S.sleepEnd || S.sleepTrack ? ' on' : ''), title: 'Temporizador', onclick: (e) => sleepMenu(e) }, icon('timer', 24)),
