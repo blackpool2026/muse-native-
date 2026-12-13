@@ -102,11 +102,37 @@ const FX = (() => {
     return dropdown(VIEWS, store.viewMode || 0, (i) => { store.viewMode = i; save('viewMode'); render(); }, 'Vista');
   }
   function covFill(song, size) {
-    const e = h('div', { class: 'cov fill', style: `--c1:hsl(${hue(song.album)} 45% 38%);--c2:hsl(${(hue(song.album) + 50) % 360} 50% 18%)` });
+    const alb = song ? song.album : 'x';
+    const e = h('div', { class: 'cov fill', style: `--c1:hsl(${hue(alb)} 45% 38%);--c2:hsl(${(hue(alb) + 50) % 360} 50% 18%)` });
     e.append(icon('note', 34));
-    e._load = () => getCover(song, size).then((d) => { if (d) { e.style.backgroundImage = `url(${d})`; e.innerHTML = ''; } });
-    io.observe(e);
+    if (song) {
+      e._load = () => getCover(song, size).then((d) => { if (d) { e.style.backgroundImage = `url(${d})`; e.innerHTML = ''; } });
+      io.observe(e);
+    }
     return e;
+  }
+
+  // ───────── vistas de álbumes, artistas y listas ─────────
+  const GV = ['Cuadrícula', 'Lista', 'Mosaico', 'Galería', 'Círculos', 'Compacta', 'Bento'];
+  const GCLS = ['m1', 'glist', 'm2', 'm3', 'm4', 'glist compact', 'm7'];
+  const gmode = (key) => { const v = store[key]; return Number.isInteger(v) ? v : (key === 'artistView' ? 4 : 0); };
+  function groupSelect(key) {
+    return dropdown(GV, gmode(key), (i) => { store[key] = i; save(key); render(); }, 'Vista');
+  }
+  function groupCollection(items, key) {
+    const mode = gmode(key);
+    const wrap = h('div', { class: 'coll ' + GCLS[mode] });
+    items.forEach((it, i) => {
+      const el = h('div', { class: 'sc g' },
+        covFill(it.song, mode === 2 || mode === 3 || mode === 6 ? 400 : 200),
+        h('div', { class: 'ct' }, h('b', null, it.title), h('span', null, it.sub)));
+      if (mode === 2) el.style.aspectRatio = ['1', '.82', '.92', '1.12'][i % 4];
+      if (mode === 6 && i % 5 === 0) el.classList.add('wide');
+      el.addEventListener('click', it.onClick);
+      if (it.menu) el.addEventListener('contextmenu', (e) => { e.preventDefault(); it.menu(e.clientX, e.clientY); });
+      wrap.append(el);
+    });
+    return wrap;
   }
   function songCard(list, label, s, i, mode) {
     const el = h('div', { class: 'sc' + (S.queue[S.qi] === s.id ? ' cur' : ''), 'data-id': s.id },
@@ -193,6 +219,6 @@ const FX = (() => {
   applyFxMode();
   const cur = getSong(S.queue[S.qi]); if (cur) paintCover(cur);
   setTimeout(() => { render(); renderBar(); }, 0);
-  return { onTrack, onBar, onTime, viewSelect, dropdown, syncPfull, collection, carousel, coverItems, settingsPanel };
+  return { onTrack, onBar, onTime, viewSelect, dropdown, syncPfull, groupSelect, groupCollection, collection, carousel, coverItems, settingsPanel };
 })();
 window.FX = FX;

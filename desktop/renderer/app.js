@@ -488,6 +488,7 @@ function renderTop(title, opts = {}) {
     top.lastChild.firstChild.style.transform = store.sortAsc ? 'rotate(90deg)' : 'rotate(-90deg)';
     if (window.FX) top.append(FX.viewSelect());
   }
+  if (opts.gview && window.FX) top.append(FX.groupSelect(opts.gview));
   if (opts.search) {
     const inp = h('input', { id: 'q', placeholder: 'Buscar título, artista o álbum', value: S.query, oninput: (e) => { S.query = e.target.value; clearTimeout(S._qt); S._qt = setTimeout(() => { const pos = e.target.selectionStart; render(true); const q = $('#q'); q.focus(); q.setSelectionRange(pos, pos); }, 160); } });
     top.append(h('div', { class: 'search' }, icon('search', 18), inp));
@@ -562,30 +563,82 @@ function viewFavs(view, keepTop) {
   view.append(h('div', { class: 'count' }, `${list.length} favoritas`));
   view.append(songCollection(list, 'Favoritas'));
 }
+function groupMenu(x, y, songs, label, extra) {
+  const ids = songs.map((s) => s.id);
+  showMenu(x, y, [
+    { label: 'Reproducir', fn: () => songs.length && playList(songs, null, label, false) },
+    { label: 'Aleatorio', fn: () => songs.length && playList(songs, null, label, true) },
+    { label: 'Añadir a la cola', fn: () => { if (!S.queue.length) playList(songs, null, label, false); else { S.queue.push(...ids); renderQueue(); toast('Añadidas a la cola'); } } },
+    '-',
+    { label: 'Añadir a una lista…', fn: () => pickPlaylist(ids) },
+    ...(extra || [])]);
+}
 function viewAlbums(view, keepTop) {
-  if (!keepTop) renderTop('Álbumes', { search: true });
+  if (!keepTop) renderTop('Álbumes', { search: true, gview: 'albumView' });
   const q = norm(S.query).trim();
   const list = S.albums.filter((a) => !q || norm(a.name + ' ' + a.artist).includes(q));
-  const sc = h('div', { class: 'scroll' }, h('div', { class: 'grid' }, list.map((a) =>
-    h('div', { class: 'card', onclick: () => go({ name: 'detail', type: 'album', key: a.key }) }, cov(a.songs[0], 160), h('div', { class: 'cn' }, a.name), h('div', { class: 'cs' }, a.artist + ' · ' + a.songs.length)))));
-  view.append(sc);
+  if (window.FX) { view.append(FX.groupCollection(list.map((a) => ({ title: a.name, sub: a.artist + ' · ' + a.songs.length + (a.songs.length === 1 ? ' canción' : ' canciones'), song: a.songs[0],
+    onClick: () => go({ name: 'detail', type: 'album', key: a.key }), menu: (x, y) => groupMenu(x, y, a.songs, a.name) })), 'albumView')); return; }
+  view.append(h('div', { class: 'scroll' }, h('div', { class: 'grid' }, list.map((a) =>
+    h('div', { class: 'card', onclick: () => go({ name: 'detail', type: 'album', key: a.key }) }, cov(a.songs[0], 160), h('div', { class: 'cn' }, a.name), h('div', { class: 'cs' }, a.artist + ' · ' + a.songs.length))))));
 }
 function viewArtists(view, keepTop) {
-  if (!keepTop) renderTop('Artistas', { search: true });
+  if (!keepTop) renderTop('Artistas', { search: true, gview: 'artistView' });
   const q = norm(S.query).trim();
   const list = S.artists.filter((a) => !q || norm(a.name).includes(q));
-  const sc = h('div', { class: 'scroll' }, h('div', { class: 'grid' }, list.map((a) =>
-    h('div', { class: 'card round', onclick: () => go({ name: 'detail', type: 'artist', key: a.key }) }, cov(a.songs[0], 160), h('div', { class: 'cn', style: 'text-align:center' }, a.name), h('div', { class: 'cs', style: 'text-align:center' }, a.songs.length + ' canciones')))));
-  view.append(sc);
+  if (window.FX) { view.append(FX.groupCollection(list.map((a) => ({ title: a.name, sub: a.songs.length + (a.songs.length === 1 ? ' canción' : ' canciones') + ' · ' + a.albums.size + (a.albums.size === 1 ? ' álbum' : ' álbumes'), song: a.songs[0],
+    onClick: () => go({ name: 'detail', type: 'artist', key: a.key }), menu: (x, y) => groupMenu(x, y, a.songs, a.name) })), 'artistView')); return; }
+  view.append(h('div', { class: 'scroll' }, h('div', { class: 'grid' }, list.map((a) =>
+    h('div', { class: 'card round', onclick: () => go({ name: 'detail', type: 'artist', key: a.key }) }, cov(a.songs[0], 160), h('div', { class: 'cn', style: 'text-align:center' }, a.name), h('div', { class: 'cs', style: 'text-align:center' }, a.songs.length + ' canciones'))))));
 }
+function createPlaylistFlow() { askName('Nueva lista', '', (n) => { const pl = newPlaylist(n, []); go({ name: 'detail', type: 'playlist', key: pl.id }); songPicker(pl); }); }
 function viewPlaylists(view) {
-  renderTop('Listas');
-  $('#top').append(h('button', { class: 'btn', onclick: () => askName('Nueva lista', '', (n) => { newPlaylist(n, []); render(); }) }, icon('add', 18), 'Nueva lista'));
-  if (!store.playlists.length) { view.append(emptyState('lists', 'Aún no tienes listas', 'Crea una y añade canciones con clic derecho → «Añadir a una lista».')); return; }
+  renderTop('Listas', { gview: 'listView' });
+  $('#top').append(h('button', { class: 'btn', onclick: createPlaylistFlow }, icon('add', 18), 'Nueva lista'));
+  if (!store.playlists.length) { view.append(emptyState('lists', 'Aún no tienes listas', 'Crea una y elige las canciones que quieras, o usa clic derecho → «Añadir a una lista» en canciones, álbumes y artistas.', [h('button', { class: 'btn', onclick: createPlaylistFlow }, icon('add', 18), 'Crear mi primera lista')])); return; }
+  const items = store.playlists.map((pl) => {
+    const songs = pl.ids.map(getSong).filter(Boolean);
+    return { title: pl.name, sub: pl.ids.length + (pl.ids.length === 1 ? ' canción' : ' canciones'), song: songs[0] || null,
+      onClick: () => go({ name: 'detail', type: 'playlist', key: pl.id }),
+      menu: (x, y) => showMenu(x, y, [
+        { label: 'Reproducir', fn: () => songs.length && playList(songs, null, pl.name, false) },
+        { label: 'Aleatorio', fn: () => songs.length && playList(songs, null, pl.name, true) },
+        '-',
+        { label: 'Añadir canciones…', fn: () => songPicker(pl) },
+        { label: 'Renombrar', fn: () => askName('Renombrar lista', pl.name, (n) => { pl.name = n; save('playlists'); render(); }) },
+        { label: 'Eliminar', danger: true, fn: () => { store.playlists = store.playlists.filter((p) => p.id !== pl.id); save('playlists'); render(); } }]) };
+  });
+  if (window.FX) { view.append(FX.groupCollection(items, 'listView')); return; }
   view.append(h('div', { class: 'scroll' }, h('div', { class: 'grid' }, store.playlists.map((pl) => {
     const first = getSong(pl.ids.find((i) => getSong(i)));
     return h('div', { class: 'card', onclick: () => go({ name: 'detail', type: 'playlist', key: pl.id }) }, cov(first || null, 160, pl.name), h('div', { class: 'cn' }, pl.name), h('div', { class: 'cs' }, pl.ids.length + ' canciones'));
   }))));
+}
+// Elegir canciones (con búsqueda) para meterlas en una lista.
+function songPicker(pl) {
+  const sel = new Set(); let q = '';
+  const list = h('div', { class: 'plist' });
+  const btn = h('button', { class: 'btn' }, 'Añadir');
+  const upd = () => { btn.textContent = sel.size ? `Añadir (${sel.size})` : 'Añadir'; btn.disabled = !sel.size; btn.style.opacity = sel.size ? 1 : .5; };
+  const draw = () => {
+    list.replaceChildren();
+    const n = norm(q).trim();
+    const src = S.songs.filter((s) => !pl.ids.includes(s.id) && (!n || norm(s.title + ' ' + s.artist + ' ' + s.album).includes(n))).slice(0, 150);
+    if (!src.length) list.append(h('div', { style: 'padding:14px;color:var(--dim)' }, n ? 'Sin resultados.' : 'Ya están todas tus canciones en esta lista.'));
+    for (const s of src) {
+      const chk = h('input', { type: 'checkbox', class: 'chk' }); chk.checked = sel.has(s.id);
+      const row = h('div', { class: 'prow' + (sel.has(s.id) ? ' on' : '') }, chk, cov(s, 38), h('div', { style: 'min-width:0' }, h('div', { class: 't' }, s.title), h('div', { class: 'a' }, s.artist)));
+      const tog = () => { if (sel.has(s.id)) sel.delete(s.id); else sel.add(s.id); chk.checked = sel.has(s.id); row.classList.toggle('on', sel.has(s.id)); upd(); };
+      row.addEventListener('click', (e) => { if (e.target !== chk) tog(); else { chk.checked ? sel.add(s.id) : sel.delete(s.id); row.classList.toggle('on', chk.checked); upd(); } });
+      list.append(row);
+    }
+  };
+  const inp = h('input', { placeholder: 'Buscar para añadir…', oninput: (e) => { q = e.target.value; clearTimeout(songPicker._t); songPicker._t = setTimeout(draw, 120); } });
+  btn.onclick = () => { if (!sel.size) return; addToPlaylist(pl, [...sel]); closeModal(); render(); };
+  upd(); draw();
+  modal('Añadir canciones a «' + pl.name + '»', h('div', { class: 'picker' }, inp, list,
+    h('div', { class: 'pfoot' }, h('button', { class: 'btn ghost', onclick: closeModal }, 'Cancelar'), btn)));
+  setTimeout(() => inp.focus(), 30);
 }
 function mixList(key) {
   const now = Date.now();
@@ -605,12 +658,14 @@ function viewDetail(view, keepTop) {
   const acts = [
     h('button', { class: 'btn', onclick: () => list.length && playList(list, null, label, false) }, icon('play', 18), 'Reproducir'),
     h('button', { class: 'btn ghost', onclick: () => list.length && playList(list, null, label, true) }, icon('shuffle', 18), 'Aleatorio')];
+  if (v.type === 'album' || v.type === 'artist') acts.push(h('button', { class: 'btn ghost', onclick: () => list.length && pickPlaylist(list.map((s) => s.id)) }, icon('lists', 18), 'Añadir a una lista'));
   if (v.type === 'playlist') {
+    acts.push(h('button', { class: 'btn ghost', onclick: () => songPicker(store.playlists.find((p) => p.id === v.key)) }, icon('add', 18), 'Añadir canciones'));
     acts.push(h('button', { class: 'btn ghost', onclick: () => { const pl = store.playlists.find((p) => p.id === v.key); askName('Renombrar lista', pl.name, (n) => { pl.name = n; save('playlists'); render(); }); } }, 'Renombrar'));
     acts.push(h('button', { class: 'btn ghost', onclick: () => { store.playlists = store.playlists.filter((p) => p.id !== v.key); save('playlists'); back(); } }, icon('del', 18), 'Eliminar'));
   }
   view.append(h('div', { class: 'head' }, cov(first, 190, title), h('div', null, h('h2', null, title), h('div', { class: 'sub' }, sub), h('div', { class: 'acts' }, acts))));
-  if (!list.length) { view.append(emptyState('note', 'Vacío', 'No hay canciones aquí todavía.')); return; }
+  if (!list.length) { view.append(emptyState('note', 'Vacío', 'No hay canciones aquí todavía.', v.type === 'playlist' ? [h('button', { class: 'btn', onclick: () => songPicker(store.playlists.find((p) => p.id === v.key)) }, icon('add', 18), 'Añadir canciones')] : null)); return; }
   view.append(songTable(list, label));
 }
 function viewStats(view) {
