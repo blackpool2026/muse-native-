@@ -278,6 +278,17 @@ fun HomeTop(vm: MuseViewModel) {
                     }
                 }
             }
+        } else if (vm.tab in 1..3) Box {
+            val cur = when (vm.tab) { 1 -> s.albumView; 2 -> s.artistView; else -> s.listView }
+            IconBtn(I.Grid, { viewOpen = true }, box = 40.dp)
+            MuseMenu(viewOpen, { viewOpen = false }) {
+                GROUP_VIEW_NAMES.forEachIndexed { i, n ->
+                    MenuItem((if (cur == i) "✓  " else "     ") + n) {
+                        vm.update { when (vm.tab) { 1 -> it.copy(albumView = i); 2 -> it.copy(artistView = i); else -> it.copy(listView = i) } }
+                        viewOpen = false
+                    }
+                }
+            }
         }
         Box {
             IconBtn(I.More, { moreOpen = true }, box = 40.dp)
@@ -449,49 +460,19 @@ fun SelectionTop(vm: MuseViewModel, list: List<Song>) {
 @Composable
 fun AlbumsTab(vm: MuseViewModel) {
     if (vm.albums.isEmpty()) { EmptyState(I.Album, "Sin álbumes", "Cuando haya música aparecerá aquí."); return }
-    val gs = rememberLazyGridState()
-    FastScrollBox(vm.albums.size, { gs.firstVisibleItemIndex }, { gs.scrollToItem(it) },
-        { i -> vm.albums.getOrNull(i)?.name?.let { sortKey(it) }?.firstOrNull()?.uppercaseChar()?.let { c -> if (c.isLetter()) c.toString() else "#" } ?: "#" },
-        Modifier.fillMaxSize()) {
-    LazyVerticalGrid(GridCells.Adaptive(150.dp), state = gs, contentPadding = PaddingValues(8.dp, 8.dp, 8.dp, 88.dp), modifier = Modifier.fillMaxSize()) {
-        gridItems(vm.albums, key = { it.key }) { a ->
-            Column(
-                Modifier.clip(RoundedCornerShape(12.dp)).clickable { vm.push(Route.Album(a.key)) }.padding(6.dp)
-            ) {
-                BoxSquare { CoverImage(a.songs.first(), 150.dp, Modifier.fillMaxSize(), RoundedCornerShape(12.dp)) }
-                Spacer(Modifier.height(6.dp))
-                MText(a.name, 13, FontWeight.Medium)
-                MText("${a.artist} · ${plural(a.songs.size, "canción", "canciones")}", 12, color = LocalMuse.current.textDim)
-            }
-        }
+    val items = remember(vm.albums) {
+        vm.albums.map { a -> GroupItem(a.key.toString(), a.name, a.artist + " · " + plural(a.songs.size, "canción", "canciones"), a.songs.first()) }
     }
-    }
+    GroupViews(items, vm.settings.albumView, false) { vm.push(Route.Album(it.key.toLong())) }
 }
 
 @Composable
 fun ArtistsTab(vm: MuseViewModel) {
-    val t = LocalMuse.current
     if (vm.artists.isEmpty()) { EmptyState(I.Person, "Sin artistas", "Cuando haya música aparecerá aquí."); return }
-    val ls = rememberLazyListState()
-    FastScrollBox(vm.artists.size, { ls.firstVisibleItemIndex }, { ls.scrollToItem(it) },
-        { i -> vm.artists.getOrNull(i)?.name?.let { sortKey(it) }?.firstOrNull()?.uppercaseChar()?.let { c -> if (c.isLetter()) c.toString() else "#" } ?: "#" },
-        Modifier.fillMaxSize()) {
-    LazyColumn(Modifier.fillMaxSize(), state = ls) {
-        itemsIndexed(vm.artists, key = { _, a -> a.name }) { _, a ->
-            Row(
-                Modifier.fillMaxWidth().clickable { vm.push(Route.Artist(a.name)) }.padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                CoverImage(a.songs.first(), 52.dp, shape = CircleShape)
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    MText(a.name, 16, FontWeight.Medium)
-                    MText("${plural(a.songs.size, "canción", "canciones")} · ${plural(a.albums, "álbum", "álbumes")}", 13, color = t.textDim)
-                }
-            }
-        }
+    val items = remember(vm.artists) {
+        vm.artists.map { a -> GroupItem(a.name, a.name, plural(a.songs.size, "canción", "canciones") + " · " + plural(a.albums, "álbum", "álbumes"), a.songs.first()) }
     }
-    }
+    GroupViews(items, vm.settings.artistView, true) { vm.push(Route.Artist(it.key)) }
 }
 
 @Composable
@@ -533,8 +514,16 @@ fun PlaylistsTab(vm: MuseViewModel) {
         if (vm.playlists.isEmpty()) {
             item { MText("Aún no tienes listas. Crea una o añade canciones con la selección múltiple.", 13, color = LocalMuse.current.textDim, modifier = Modifier.padding(16.dp), maxLines = 3) }
         }
-        itemsIndexed(vm.playlists, key = { _, p -> p.id }) { _, p ->
-            ListRow(I.Lists, p.name, plural(p.ids.size, "canción", "canciones")) { vm.push(Route.Playlist(p.id)) }
+        if (vm.settings.listView == 0) {
+            itemsIndexed(vm.playlists, key = { _, p -> p.id }) { _, p ->
+                ListRow(I.Lists, p.name, plural(p.ids.size, "canción", "canciones")) { vm.push(Route.Playlist(p.id)) }
+            }
+        } else if (vm.playlists.isNotEmpty()) {
+            item {
+                val byId = com.blackpool2026.muse.data.Library.byId
+                val gi = vm.playlists.map { p -> GroupItem(p.id.toString(), p.name, plural(p.ids.size, "canción", "canciones"), p.ids.firstNotNullOfOrNull { byId[it] }) }
+                GroupFlow(gi, vm.settings.listView, false) { vm.push(Route.Playlist(it.key.toLong())) }
+            }
         }
         item { SectionTitle("Carpetas") }
         itemsIndexed(vm.folders, key = { _, f -> f.path }) { _, f ->

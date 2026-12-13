@@ -41,7 +41,11 @@ data class Settings(
     /** Fondo con los colores de la portada moviéndose despacio. */
     val liveBg: Boolean = true,
     /** Mini reproductor en el teléfono: 0 = burbuja, 1 = barra. */
-    val miniStyle: Int = 0
+    val miniStyle: Int = 0,
+    /** Estilo de vista de Álbumes, Artistas y Listas (mismos números que GROUP_VIEW_NAMES). */
+    val albumView: Int = 1,
+    val artistView: Int = 0,
+    val listView: Int = 0
 )
 
 data class Snap(val ids: List<Long>, val index: Int, val pos: Long, val shuffle: Boolean, val repeat: Int)
@@ -285,6 +289,7 @@ object Store {
         put("textMode", s.textMode)
         put("tutorialSeen", JSONArray(s.tutorialSeen.toList()))
         put("fxMode", s.fxMode); put("liveBg", s.liveBg); put("miniStyle", s.miniStyle)
+        put("albumView", s.albumView); put("artistView", s.artistView); put("listView", s.listView)
     }
 
     private fun settingsFrom(j: JSONObject): Settings {
@@ -317,7 +322,10 @@ object Store {
             tutorialSeen = j.optJSONArray("tutorialSeen")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet(),
             fxMode = j.optInt("fxMode", d.fxMode),
             liveBg = j.optBoolean("liveBg", d.liveBg),
-            miniStyle = j.optInt("miniStyle", d.miniStyle)
+            miniStyle = j.optInt("miniStyle", d.miniStyle),
+            albumView = j.optInt("albumView", d.albumView),
+            artistView = j.optInt("artistView", d.artistView),
+            listView = j.optInt("listView", d.listView)
         )
     }
 }
