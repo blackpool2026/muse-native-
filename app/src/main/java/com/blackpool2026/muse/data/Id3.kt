@@ -183,6 +183,27 @@ object Id3 {
         )
     }
 
+    /** Letra incrustada (frame USLT) de un MP3, o null si no tiene. */
+    fun readLyrics(src: InputStream): String? {
+        val inp = BufferedInputStream(src, 65536)
+        val tag = try { readTag(inp) } catch (_: IOException) { null } ?: return null
+        val b = tag.frames.firstOrNull { it.id == "USLT" }?.body ?: return null
+        if (b.size < 5) return null
+        val enc = b[0].toInt()
+        val cs = when (enc) { 1 -> Charsets.UTF_16; 2 -> Charsets.UTF_16BE; 3 -> Charsets.UTF_8; else -> Charsets.ISO_8859_1 }
+        val wide = enc == 1 || enc == 2
+        var i = 4 // codificación (1) + idioma (3)
+        if (wide) {
+            while (i + 1 < b.size && !(b[i].toInt() == 0 && b[i + 1].toInt() == 0)) i += 2
+            i += 2
+        } else {
+            while (i < b.size && b[i].toInt() != 0) i++
+            i += 1
+        }
+        if (i >= b.size) return null
+        return String(b, i, b.size - i, cs).replace("\u0000", "").trim().ifBlank { null }
+    }
+
     // ───────────────────────── escritura ─────────────────────────
     private fun textFrame(id: String, v: String): Frame {
         val b = ByteArrayOutputStream()

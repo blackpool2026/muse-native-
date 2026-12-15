@@ -140,6 +140,11 @@ fun SettingsMain(vm: MuseViewModel) {
 
     var fxDlg by remember { mutableStateOf(false) }
     val fxOpts = listOf("Automático (según tu teléfono)", "Reducidos (ahorra batería)", "Completos")
+    var styleDlg by remember { mutableStateOf(false) }
+    val styleOpts = listOf("Clásico con carrusel", "Pantalla completa con portada gigante")
+    if (styleDlg) ChoiceDialog("Reproductor", styleOpts, s.playerStyle, { styleDlg = false }) { i ->
+        vm.update { it.copy(playerStyle = i) }; styleDlg = false
+    }
     var miniDlg by remember { mutableStateOf(false) }
     val miniOpts = listOf("Burbuja con anillo", "Barra de vidrio")
     if (miniDlg) ChoiceDialog("Mini reproductor", miniOpts, s.miniStyle, { miniDlg = false }) { i ->
@@ -177,6 +182,7 @@ fun SettingsMain(vm: MuseViewModel) {
             row { ListRow(I.Palette, "Temas", "Más de ${com.blackpool2026.muse.ui.Themes.all.size} temas por categoría") { vm.push(Route.Themes) } }
             row { ListRow(I.Info, "Color del texto", textOpts.getOrElse(s.textMode) { textOpts[0] }) { textDlg = true } }
             row { ListRow(I.Palette, "Efectos visuales", fxOpts.getOrElse(s.fxMode) { fxOpts[0] } + " · animaciones, rebotes y fondo vivo") { fxDlg = true } }
+            row { ListRow(I.Expand, "Reproductor", styleOpts.getOrElse(s.playerStyle) { styleOpts[0] } + " · también en el menú de tres puntos del reproductor") { styleDlg = true } }
             row { ListRow(I.Queue, "Mini reproductor", miniOpts.getOrElse(s.miniStyle) { miniOpts[0] } + " · cómo se ve al escuchar música") { miniDlg = true } }
             row { ListRow(I.Refresh, "Restablecer burbuja", "Devuelve la burbuja del mini reproductor a su sitio") { BubbleState.resetTick++; vm.toast("Burbuja restablecida") } }
             row { SwitchRow("Fondo vivo", "Colores de la portada moviéndose despacio detrás de la app (no actúa con efectos reducidos)", s.liveBg) { on -> vm.update { it.copy(liveBg = on) } } }
@@ -194,6 +200,7 @@ fun SettingsMain(vm: MuseViewModel) {
             } } }
             item { Column { GroupHeader("Reproducción"); GlassCard {
             row { ListRow(I.Tune, "Ecualizador y volumen", "Ecualizador, amplificación") { vm.push(Route.Eq) } }
+            row { SwitchRow("Letras desde internet", "Busca la letra en LRCLIB cuando la canción no la trae (solo envía título, artista y duración)", s.lyricsOnline) { v -> vm.update { it.copy(lyricsOnline = v) } } }
             row {
                 SwitchRow("Omitir silencios", "Salta los silencios largos entre partes de una pista", s.skipSilence) { v ->
                     vm.update { it.copy(skipSilence = v) }; vm.applyFx()
@@ -221,7 +228,7 @@ fun SettingsMain(vm: MuseViewModel) {
                     Covers.clearAll(); vm.toast("Caché limpiada")
                 }
             }
-            row { ListRow(I.Note, "Muse 3.7", "Reproductor nativo · com.blackpool2026.muse") {} }
+            row { ListRow(I.Note, "Muse 3.8", "Reproductor nativo · com.blackpool2026.muse") {} }
             } } }
         }
     }

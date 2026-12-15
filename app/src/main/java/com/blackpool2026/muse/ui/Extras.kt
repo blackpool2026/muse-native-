@@ -3,6 +3,8 @@ package com.blackpool2026.muse.ui
 import com.blackpool2026.muse.data.plural
 import com.blackpool2026.muse.data.sortKey
 import android.graphics.Color as AColor
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -184,7 +186,10 @@ fun EqScreen(vm: MuseViewModel) {
 fun FolderPickerScreen(vm: MuseViewModel) {
     val t = LocalMuse.current
     val all = vm.allFolders
-    var sel by remember { mutableStateOf(vm.settings.folders ?: all.map { it.path }.toSet()) }
+    var sel by remember(all.size, vm.settings.folders) { mutableStateOf(vm.settings.folders ?: all.map { it.path }.toSet()) }
+    val treePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) vm.addFolder(uri)
+    }
     // Marcar como "configurado" al salir, aunque no se aplique.
     DisposableEffect(Unit) {
         onDispose { if (!vm.settings.onboarded) vm.update { it.copy(onboarded = true) } }
@@ -201,10 +206,25 @@ fun FolderPickerScreen(vm: MuseViewModel) {
                 vm.pop()
             })
         }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
+            ActionButton(if (vm.loading) "Buscando música…" else "Añadir carpeta nueva", I.Add, { if (!vm.loading) treePicker.launch(null) }, filled = false)
+        }
         MText(
-            "Elige qué carpetas se muestran en la biblioteca (por ejemplo, para ocultar audios de WhatsApp).",
-            13, color = t.textDim, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp), maxLines = 3
+            "Elige qué carpetas se muestran en la biblioteca (por ejemplo, para ocultar audios de WhatsApp). " +
+                "Con «Añadir carpeta nueva» eliges otra carpeta de tu teléfono o tarjeta SD y Muse suma su música.",
+            13, color = t.textDim, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp), maxLines = 5
         )
+        if (vm.settings.extraFolders.isNotEmpty()) {
+            MText("Carpetas añadidas por ti", 12, FontWeight.Bold, t.accent, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            vm.settings.extraFolders.sorted().forEach { d ->
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Ic(I.Folder, t.textDim, 20.dp)
+                    Spacer(Modifier.width(10.dp))
+                    MText(d, 12, color = t.textDim, modifier = Modifier.weight(1f))
+                    IconBtn(I.Close, { vm.removeExtraFolder(d) }, t.textDim, 18.dp, 40.dp)
+                }
+            }
+        }
         if (all.isEmpty()) EmptyState(I.Folder, "Sin carpetas", "Escanea tu música primero.")
         else LazyColumn(Modifier.fillMaxSize()) {
             itemsIndexed(all, key = { _, f -> f.path }) { _, f ->

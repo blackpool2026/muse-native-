@@ -1,6 +1,9 @@
 package com.blackpool2026.muse.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.border
 import androidx.compose.animation.Crossfade
@@ -84,6 +87,16 @@ fun PlayerScreen(vm: MuseViewModel, ui: PlayerUi) {
     var showSpeed by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+    var showLyrics by remember { mutableStateOf(false) }
+    var showCustomSleep by remember { mutableStateOf(false) }
+    var lyricOffset by remember(ui.mediaId) { mutableStateOf(0L) }
+    val giant = vm.settings.playerStyle == 1
+    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(sleepEnd) { while (sleepEnd > 0) { nowMs = System.currentTimeMillis(); delay(1000) } }
+    val lyricsPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val sg = Library.byId[ui.mediaId]
+        if (uri != null && sg != null) vm.importLyrics(sg, uri)
+    }
 
     val dur = ui.durationMs.coerceAtLeast(1L)
     val frac = if (dragging) dragValue else (pos.toFloat() / dur).coerceIn(0f, 1f)
@@ -98,6 +111,21 @@ fun PlayerScreen(vm: MuseViewModel, ui: PlayerUi) {
         CoverBackdrop(song, Modifier.fillMaxSize(), 0.35f)
         LiveBackdrop(vm, t)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(t.accent.copy(alpha = 0.22f), Color.Transparent))))
+        if (giant) {
+            // Pantalla completa: la portada ocupa todo el ancho arriba y se funde con el fondo hacia los controles.
+            Box(Modifier.fillMaxWidth().fillMaxHeight(0.68f).align(Alignment.TopCenter)) {
+                FullCover(song, Modifier.fillMaxSize())
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.45f), 0.25f to Color.Transparent,
+                            0.5f to Color.Transparent, 1f to t.bg2
+                        )
+                    )
+                )
+                if (showLyrics) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)))
+            }
+        }
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp)) {
             // barra superior
             Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -107,6 +135,15 @@ fun PlayerScreen(vm: MuseViewModel, ui: PlayerUi) {
                     IconBtn(I.More, { menuOpen = true })
                     MuseMenu(menuOpen, { menuOpen = false }) {
                         MenuItem("Información") { menuOpen = false; showInfo = true }
+                        MenuItem(if (giant) "Vista clásica (carrusel)" else "Pantalla completa") {
+                            menuOpen = false; vm.update { it.copy(playerStyle = if (giant) 0 else 1) }
+                        }
+                        if (song != null) {
+                            MenuItem(if (showLyrics) "Ocultar letra" else "Ver letra") { menuOpen = false; showLyrics = !showLyrics }
+                            MenuItem("Importar letra (.lrc)") { menuOpen = false; lyricsPicker.launch(arrayOf("*/*")) }
+                            MenuItem("Buscar letra de nuevo") { menuOpen = false; showLyrics = true; vm.loadLyrics(song, true) }
+                            if (vm.lyrics != null && vm.lyricsState == 2) MenuItem("Quitar letra") { menuOpen = false; vm.removeLyrics(song) }
+                        }
                         if (song != null) {
                             MenuItem("Cambiar portada") { menuOpen = false; vm.requestCover(listOf(song)) }
                             MenuItem("Editar información") { menuOpen = false; vm.playerOpen = false; vm.editInfo(listOf(song)) }
@@ -119,7 +156,27 @@ fun PlayerScreen(vm: MuseViewModel, ui: PlayerUi) {
                 }
             }
             // portada
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+            if (giant) {
+                // Deslizar a los lados cambia de canción; tocar alterna la letra.
+                Box(
+                    Modifier.weight(1f).fillMaxWidth()
+                        .pointerInput(Unit) {
+                            var dx = 0f
+                            detectHorizontalDragGestures(
+                                onDragStart = { dx = 0f },
+                                onDragEnd = { if (dx > 140f) vm.conn.prev() else if (dx < -140f) vm.conn.next() }
+                            ) { _, d -> dx += d }
+                        }
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { showLyrics = !showLyrics }
+                ) {
+                    if (showLyrics) LyricsPane(vm, song, pos, lyricOffset, { lyricOffset = it }, { lyricsPicker.launch(arrayOf("*/*")) }, Modifier.fillMaxSize())
+                }
+            } else if (showLyrics) {
+                LyricsPane(
+                    vm, song, pos, lyricOffset, { lyricOffset = it }, { lyricsPicker.launch(arrayOf("*/*")) },
+                    Modifier.weight(1f).fillMaxWidth().padding(vertical = 6.dp)
+                )
+            } else BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
                 // Carrusel de portadas: la actual al centro y las vecinas inclinadas a los lados. Deslizar cambia de canción.
                 val s = (maxWidth * 0.78f).coerceAtMost(maxHeight)
                 val side = (maxWidth - s) / 2
@@ -179,7 +236,7 @@ fun PlayerScreen(vm: MuseViewModel, ui: PlayerUi) {
             // título
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    MText(song?.title ?: "—", 22, FontWeight.Bold, maxLines = 2)
+                    MText(song?.title ?: "—", if (giant) 26 else 22, FontWeight.Bold, maxLines = 2)
                     MText(song?.artist ?: "", 15, color = t.textDim)
                 }
                 IconBtn(
@@ -226,6 +283,7 @@ fun PlayerScreen(vm: MuseViewModel, ui: PlayerUi) {
             // extras
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 IconBtn(I.Queue, { showQueue = true })
+                IconBtn(I.Lyrics, { showLyrics = !showLyrics }, if (showLyrics) t.accent else t.text)
                 IconBtn(I.Timer, { showSleep = true }, if (sleepEnd > 0 || sleepTrack) t.accent else t.text)
                 IconBtn(I.Speed, { showSpeed = true }, if (ui.speed != 1f) t.accent else t.text)
                 IconBtn(I.Tune, { vm.playerOpen = false; vm.push(Route.Eq) })
@@ -235,27 +293,52 @@ fun PlayerScreen(vm: MuseViewModel, ui: PlayerUi) {
                 MText("Se detendrá al terminar esta canción", 12, color = t.accent, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
             }
             if (sleepEnd > 0) {
-                val min = ((sleepEnd - System.currentTimeMillis()) / 60000L).coerceAtLeast(0L) + 1
-                MText("Se detendrá en $min min", 12, color = t.accent, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                val left = ((sleepEnd - nowMs) / 1000L).coerceAtLeast(0L)
+                MText(
+                    "Se detendrá en ${left / 60}:${(left % 60).toString().padStart(2, '0')}", 12, color = t.accent,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                )
             }
             Spacer(Modifier.height(6.dp))
         }
 
         if (showQueue) QueuePanel(vm, ui) { showQueue = false }
         if (showSleep) {
-            val opts = listOf(0, -1, 5, 10, 15, 30, 45, 60, 90)
-            ChoiceDialog(
-                "Temporizador de apagado",
-                opts.map { if (it == 0) "Desactivado" else if (it == -1) "Al terminar esta canción" else "$it minutos" },
-                if (sleepEnd > 0 || sleepTrack) -1 else 0,
-                { showSleep = false }
-            ) { i ->
-                PlaybackService.setSleep(opts[i]); showSleep = false
-                vm.toast(
-                    if (opts[i] == 0) "Temporizador desactivado"
-                    else if (opts[i] == -1) "La música se detendrá al terminar esta canción"
-                    else "La música se detendrá en ${opts[i]} min"
-                )
+            val opts = buildList {
+                add(0); add(-1); if (sleepEnd > 0) add(-3)
+                addAll(listOf(5, 10, 15, 30, 45, 60, 90)); add(-2)
+            }
+            val labels = opts.map {
+                when (it) {
+                    0 -> "Desactivado"; -1 -> "Al terminar esta canción"; -2 -> "Personalizado…"
+                    -3 -> "+15 minutos más"; else -> "$it minutos"
+                }
+            }
+            val cur = if (sleepTrack) opts.indexOf(-1) else if (sleepEnd > 0) -1 else 0
+            ChoiceDialog("Temporizador de apagado", labels, cur, { showSleep = false }) { i ->
+                val v = opts[i]
+                showSleep = false
+                when (v) {
+                    -2 -> showCustomSleep = true
+                    -3 -> { PlaybackService.addSleep(15); vm.toast("Se añadieron 15 minutos") }
+                    else -> {
+                        PlaybackService.setSleep(v)
+                        vm.toast(
+                            if (v == 0) "Temporizador desactivado"
+                            else if (v == -1) "La música se detendrá al terminar esta canción"
+                            else "La música se detendrá en $v min"
+                        )
+                    }
+                }
+            }
+        }
+        if (showCustomSleep) {
+            TextInputDialog("Minutos hasta apagar", "20", "Iniciar", { showCustomSleep = false }) { v ->
+                val m = v.trim().toIntOrNull()
+                showCustomSleep = false
+                if (m != null && m in 1..1440) {
+                    PlaybackService.setSleep(m); vm.toast("La música se detendrá en $m min")
+                } else vm.toast("Escribe un número de minutos entre 1 y 1440")
             }
         }
         if (showSpeed) {

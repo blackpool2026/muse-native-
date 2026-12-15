@@ -60,6 +60,14 @@ class PlaybackService : MediaSessionService() {
         val sleepTrack = MutableStateFlow(false)
 
         /** minutes: 0 = desactivar, -1 = al terminar la canción, >0 = en esos minutos. */
+        /** Suma minutos a un temporizador ya activo. */
+        fun addSleep(minutes: Int) {
+            if (sleepEnd.value <= 0L) return
+            instance?.player?.volume = 1f
+            sleepEnd.value = sleepEnd.value + minutes * 60_000L
+            instance?.kick()
+        }
+
         fun setSleep(minutes: Int) {
             instance?.player?.volume = 1f
             instance?.player?.pauseAtEndOfMediaItems = (minutes == -1)
@@ -365,8 +373,8 @@ class PlaybackService : MediaSessionService() {
                 player.pause()
                 player.volume = 1f
                 sleepEnd.value = 0L
-            } else if (left < 10_000) {
-                player.volume = (left / 10_000f).coerceIn(0f, 1f)
+            } else if (left < 15_000) {
+                player.volume = (left / 15_000f).coerceIn(0f, 1f)
             }
         }
     }
@@ -423,7 +431,7 @@ class PlaybackService : MediaSessionService() {
     private fun fadeIn() {
         handler.removeCallbacks(fade)
         val end = sleepEnd.value
-        if (end > 0 && end - System.currentTimeMillis() < 10_000) return
+        if (end > 0 && end - System.currentTimeMillis() < 15_000) return
         fadeStep = 0
         player.volume = 0f
         handler.post(fade)

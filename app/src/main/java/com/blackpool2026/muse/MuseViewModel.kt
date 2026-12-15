@@ -22,6 +22,8 @@ import com.blackpool2026.muse.data.Id3
 import com.blackpool2026.muse.data.TagWriter
 import com.blackpool2026.muse.data.Library
 import com.blackpool2026.muse.data.Playlist
+import com.blackpool2026.muse.data.Lyrics
+import com.blackpool2026.muse.data.LyricsRepo
 import com.blackpool2026.muse.data.Settings
 import com.blackpool2026.muse.data.Song
 import com.blackpool2026.muse.data.Store
@@ -221,6 +223,111 @@ class MuseViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun rescanWithSettings() { scan(false) }
+
+    // ---------- letras ----------
+    /** 0 = sin pedir, 1 = buscando, 2 = encontrada, 3 = no hay, 4 = sin conexión. */
+    var lyricsState by mutableStateOf(0); private set
+    var lyrics by mutableStateOf<Lyrics?>(null); private set
+    private var lyricsFor = -1L
+
+    fun loadLyrics(song: Song, force: Boolean = false) {
+        if (!force && lyricsFor == song.id && (lyricsState == 1 || lyricsState == 2 || lyricsState == 3)) return
+        lyricsFor = song.id
+        lyrics = null
+        lyricsState = 1
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) { LyricsRepo.load(ctx, song, settings.lyricsOnline, force) }
+            if (lyricsFor != song.id) return@launch
+            lyrics = r.lyrics
+            lyricsState = if (r.lyrics != null) 2 else if (r.offline) 4 else 3
+        }
+    }
+
+    fun importLyrics(song: Song, uri: Uri) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                try {
+                    val raw = ctx.contentResolver.openInputStream(uri)?.use { String(it.readBytes(), Charsets.UTF_8) } ?: return@withContext false
+                    if (LyricsRepo.parse(raw, "importada") == null) return@withContext false
+                    LyricsRepo.save(ctx, song.id, raw, "importada"); true
+                } catch (_: Throwable) { false }
+            }
+            if (ok) { toast("Letra guardada"); lyricsFor = -1L; loadLyrics(song) } else toast("No se pudo leer ese archivo como letra")
+        }
+    }
+
+    fun removeLyrics(song: Song) {
+        LyricsRepo.clear(ctx, song.id)
+        lyricsFor = song.id; lyrics = null; lyricsState = 3
+        toast("Letra quitada")
+    }
+
+    // ---------- añadir carpeta ----------
+    private val audioExt = setOf("mp3", "m4a", "aac", "flac", "ogg", "oga", "opus", "wav", "wma", "amr", "mka", "m4b")
+
+    /** Convierte el Uri de un árbol del selector de carpetas en una ruta real ("primary:Music/X" -> /storage/emulated/0/Music/X). */
+    private fun treePath(uri: Uri): String? {
+        val id = try { android.provider.DocumentsContract.getTreeDocumentId(uri) } catch (_: Throwable) { return null }
+        val vol = id.substringBefore(':')
+        val rel = id.substringAfter(':', "")
+        val root = if (vol.equals("primary", true)) "/storage/emulated/0" else "/storage/$vol"
+        return if (rel.isEmpty()) root else "$root/$rel"
+    }
+
+    fun addFolder(uri: Uri) {
+        val dir = treePath(uri)?.trimEnd('/')
+        if (dir == null || !File(dir).isDirectory) { toast("No pude abrir esa carpeta"); return }
+        loading = true
+        viewModelScope.launch {
+            val found = withContext(Dispatchers.IO) {
+                val list = ArrayList<String>()
+                try {
+                    File(dir).walkTopDown().onEnter { it.name != "Android" || it.parent != "/storage/emulated/0" }
+                        .maxDepth(8).forEach { f ->
+                            if (f.isFile && f.extension.lowercase() in audioExt && list.size < 20000) list.add(f.absolutePath)
+                        }
+                } catch (_: Throwable) {}
+                list
+            }
+            if (found.isEmpty()) {
+                loading = false
+                toast("No encontré música en esa carpeta (o Android no deja leerla)")
+                return@launch
+            }
+            // Pide a Android que indexe esos archivos y espera a que termine.
+            withContext(Dispatchers.IO) {
+                val latch = java.util.concurrent.CountDownLatch(found.size)
+                android.media.MediaScannerConnection.scanFile(ctx, found.toTypedArray(), null) { _, _ -> latch.countDown() }
+                try { latch.await(90, java.util.concurrent.TimeUnit.SECONDS) } catch (_: Throwable) {}
+                Library.scan(ctx)
+            }
+            val dirs = found.map { it.substringBeforeLast('/') }.toSet()
+            update { st ->
+                val f = st.folders
+                st.copy(
+                    extraFolders = st.extraFolders + dir,
+                    folders = if (f == null) null else f + dirs,
+                    onboarded = true
+                )
+            }
+            Library.refilter()
+            applyLibrary()
+            loading = false
+            val n = Library.songs.count { s -> s.folder == dir || s.folder.startsWith("$dir/") }
+            toast(if (n > 0) "Añadida «${File(dir).name}»: ${plural(n, "canción", "canciones")}" else "Carpeta añadida, pero Android aún no indexó las canciones")
+        }
+    }
+
+    fun removeExtraFolder(dir: String) {
+        update { st ->
+            st.copy(
+                extraFolders = st.extraFolders - dir,
+                folders = st.folders?.filterNot { it == dir || it.startsWith("$dir/") }?.toSet()
+            )
+        }
+        Library.refilter()
+        applyLibrary()
+    }
 
     fun applyFx() = AudioFx.apply()
 

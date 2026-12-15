@@ -45,7 +45,13 @@ data class Settings(
     /** Estilo de vista de Álbumes, Artistas y Listas (mismos números que GROUP_VIEW_NAMES). */
     val albumView: Int = 1,
     val artistView: Int = 0,
-    val listView: Int = 0
+    val listView: Int = 0,
+    /** Estilo del reproductor completo: 0 = clásico con carrusel, 1 = pantalla completa con portada gigante. */
+    val playerStyle: Int = 0,
+    /** Buscar letras en internet (LRCLIB) cuando la canción no las trae. */
+    val lyricsOnline: Boolean = true,
+    /** Carpetas que el usuario añadió a mano (para volver a escanearlas). */
+    val extraFolders: Set<String> = emptySet()
 )
 
 data class Snap(val ids: List<Long>, val index: Int, val pos: Long, val shuffle: Boolean, val repeat: Int)
@@ -290,6 +296,8 @@ object Store {
         put("tutorialSeen", JSONArray(s.tutorialSeen.toList()))
         put("fxMode", s.fxMode); put("liveBg", s.liveBg); put("miniStyle", s.miniStyle)
         put("albumView", s.albumView); put("artistView", s.artistView); put("listView", s.listView)
+        put("playerStyle", s.playerStyle); put("lyricsOnline", s.lyricsOnline)
+        put("extraFolders", JSONArray(s.extraFolders.toList()))
     }
 
     private fun settingsFrom(j: JSONObject): Settings {
@@ -325,7 +333,10 @@ object Store {
             miniStyle = j.optInt("miniStyle", d.miniStyle),
             albumView = j.optInt("albumView", d.albumView),
             artistView = j.optInt("artistView", d.artistView),
-            listView = j.optInt("listView", d.listView)
+            listView = j.optInt("listView", d.listView),
+            playerStyle = j.optInt("playerStyle", d.playerStyle),
+            lyricsOnline = j.optBoolean("lyricsOnline", d.lyricsOnline),
+            extraFolders = j.optJSONArray("extraFolders")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet()
         )
     }
 }
