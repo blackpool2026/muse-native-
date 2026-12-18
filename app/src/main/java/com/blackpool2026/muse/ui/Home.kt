@@ -63,7 +63,7 @@ import com.blackpool2026.muse.data.plural
 import com.blackpool2026.muse.data.sortKey
 import com.blackpool2026.muse.player.PlayerUi
 
-private val TAB_TITLES = listOf("Canciones", "Álbumes", "Artistas", "Listas", "Favoritas")
+private val TAB_TITLES = listOf("Inicio", "Canciones", "Álbumes", "Artistas", "Listas", "Favoritas")
 
 @Composable
 fun TopBar(title: String, onBack: (() -> Unit)?, subtitle: String? = null, actions: @Composable () -> Unit = {}) {
@@ -86,17 +86,17 @@ fun HomeScreen(vm: MuseViewModel, ui: PlayerUi) {
     val favList = remember(vm.songs, vm.favorites, vm.settings, vm.plays) {
         vm.sortSongs(vm.songs.filter { vm.favorites.contains(it.id) })
     }
-    val active: List<Song> = when (vm.tab) { 0 -> vm.visible; 4 -> favList; else -> emptyList() }
+    val active: List<Song> = when (vm.tab) { 1 -> vm.visible; 5 -> favList; else -> emptyList() }
     // Tutoriales: salen solos la primera vez que se usa cada parte de la app.
     LaunchedEffect(vm.settings.onboarded, vm.songs.isNotEmpty()) {
         if (vm.settings.onboarded && vm.songs.isNotEmpty()) vm.tip("basics")
     }
-    LaunchedEffect(vm.tab) { if (vm.tab == 3) vm.tip("lists") }
+    LaunchedEffect(vm.tab) { if (vm.tab == 4) vm.tip("lists") }
     LaunchedEffect(vm.selection.isNotEmpty()) { if (vm.selection.isNotEmpty()) vm.tip("select") }
     Column(Modifier.fillMaxSize()) {
         if (vm.selection.isNotEmpty()) SelectionTop(vm, active)
         else HomeTop(vm)
-        if (vm.searchOpen && vm.tab == 0) {
+        if (vm.searchOpen && vm.tab == 1) {
             SearchField(
                 vm.query, { vm.setQuery(it) }, "Buscar título, artista o álbum",
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
@@ -120,12 +120,13 @@ fun HomeScreen(vm: MuseViewModel, ui: PlayerUi) {
             ) { tab ->
                 Box(Modifier.fillMaxSize()) {
                     when (tab) {
-                        0 -> if (vm.songs.isEmpty()) LibraryEmpty(vm)
+                        0 -> DiscoverScreen(vm, ui)
+                        1 -> if (vm.songs.isEmpty()) LibraryEmpty(vm)
                         else if (vm.visible.isEmpty()) EmptyState(I.Search, "Sin resultados", "No hay canciones que coincidan con la búsqueda.")
                         else SongListView(vm, ui, vm.visible)
-                        1 -> AlbumsTab(vm)
-                        2 -> ArtistsTab(vm)
-                        3 -> PlaylistsTab(vm)
+                        2 -> AlbumsTab(vm)
+                        3 -> ArtistsTab(vm)
+                        4 -> PlaylistsTab(vm)
                         else -> if (favList.isEmpty()) EmptyState(I.Heart, "Sin favoritas", "Toca el corazón en el reproductor para marcar canciones.")
                         else SongListView(vm, ui, favList)
                     }
@@ -221,14 +222,16 @@ fun HomeTop(vm: MuseViewModel) {
     var viewOpen by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
     val s = vm.settings
-    val count = when (vm.tab) {
+    val tab = vm.tab - 1   // -1 = Inicio; 0..4 = Canciones, Álbumes, Artistas, Listas, Favoritas
+    val count = when (tab) {
         0 -> vm.songs.size; 1 -> vm.albums.size; 2 -> vm.artists.size; 3 -> vm.playlists.size; else -> vm.favorites.size
     }
-    val shown = remember(vm.tab, vm.songs, vm.favorites, vm.settings, vm.plays, vm.visible) {
-        if (vm.tab == 4) vm.sortSongs(vm.songs.filter { vm.favorites.contains(it.id) }) else vm.visible
+    val shown = remember(tab, vm.songs, vm.favorites, vm.settings, vm.plays, vm.visible) {
+        if (tab == 4) vm.sortSongs(vm.songs.filter { vm.favorites.contains(it.id) }) else vm.visible
     }
     val totalMs = shown.sumOf { it.durationMs }
-    val sub = when (vm.tab) {
+    val sub = when (tab) {
+        -1 -> "Descubre tu música"
         0, 4 -> plural(shown.size, "canción", "canciones") + (if (totalMs >= 3_600_000L) " · ${totalMs / 3_600_000L} h" else "")
         1 -> plural(count, "álbum", "álbumes")
         2 -> plural(count, "artista", "artistas")
@@ -236,11 +239,11 @@ fun HomeTop(vm: MuseViewModel) {
     }
     var playOpen by remember { mutableStateOf(false) }
     TopBar(TAB_TITLES[vm.tab], null, sub) {
-        if (vm.tab == 0) IconBtn(I.Search, {
+        if (tab == 0) IconBtn(I.Search, {
             vm.searchOpen = !vm.searchOpen
             if (!vm.searchOpen) vm.setQuery("")
         }, box = 40.dp)
-        if (vm.tab == 0 || vm.tab == 4) {
+        if (tab == 0 || tab == 4) {
             Box {
                 IconBtn(I.Spark, { playOpen = true }, box = 40.dp)
                 MuseMenu(playOpen, { playOpen = false }) {
@@ -254,7 +257,7 @@ fun HomeTop(vm: MuseViewModel) {
                 }
             }
         }
-        if (vm.tab == 0 || vm.tab == 4) {
+        if (tab == 0 || tab == 4) {
             Box {
                 IconBtn(I.Sort, { sortOpen = true }, box = 40.dp)
                 MuseMenu(sortOpen, { sortOpen = false }) {
@@ -269,7 +272,7 @@ fun HomeTop(vm: MuseViewModel) {
             }
         }
         // El icono muestra lo que se obtiene al tocarlo: en lista aparece la cuadrícula y en cuadrícula, la lista.
-        if (vm.tab == 0 || vm.tab == 4) Box {
+        if (tab == 0 || tab == 4) Box {
             IconBtn(I.Grid, { viewOpen = true }, box = 40.dp)
             MuseMenu(viewOpen, { viewOpen = false }) {
                 VIEW_NAMES.forEachIndexed { i, n ->
@@ -278,13 +281,13 @@ fun HomeTop(vm: MuseViewModel) {
                     }
                 }
             }
-        } else if (vm.tab in 1..3) Box {
-            val cur = when (vm.tab) { 1 -> s.albumView; 2 -> s.artistView; else -> s.listView }
+        } else if (tab in 1..3) Box {
+            val cur = when (tab) { 1 -> s.albumView; 2 -> s.artistView; else -> s.listView }
             IconBtn(I.Grid, { viewOpen = true }, box = 40.dp)
             MuseMenu(viewOpen, { viewOpen = false }) {
                 GROUP_VIEW_NAMES.forEachIndexed { i, n ->
                     MenuItem((if (cur == i) "✓  " else "     ") + n) {
-                        vm.update { when (vm.tab) { 1 -> it.copy(albumView = i); 2 -> it.copy(artistView = i); else -> it.copy(listView = i) } }
+                        vm.update { when (tab) { 1 -> it.copy(albumView = i); 2 -> it.copy(artistView = i); else -> it.copy(listView = i) } }
                         viewOpen = false
                     }
                 }

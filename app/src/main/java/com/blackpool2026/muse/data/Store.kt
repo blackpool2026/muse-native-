@@ -51,7 +51,9 @@ data class Settings(
     /** Buscar letras en internet (LRCLIB) cuando la canción no las trae. */
     val lyricsOnline: Boolean = true,
     /** Carpetas que el usuario añadió a mano (para volver a escanearlas). */
-    val extraFolders: Set<String> = emptySet()
+    val extraFolders: Set<String> = emptySet(),
+    /** Buscar la foto del artista en internet (Deezer). */
+    val artistPhotos: Boolean = true
 )
 
 data class Snap(val ids: List<Long>, val index: Int, val pos: Long, val shuffle: Boolean, val repeat: Int)
@@ -298,6 +300,7 @@ object Store {
         put("albumView", s.albumView); put("artistView", s.artistView); put("listView", s.listView)
         put("playerStyle", s.playerStyle); put("lyricsOnline", s.lyricsOnline)
         put("extraFolders", JSONArray(s.extraFolders.toList()))
+        put("artistPhotos", s.artistPhotos)
     }
 
     private fun settingsFrom(j: JSONObject): Settings {
@@ -336,7 +339,8 @@ object Store {
             listView = j.optInt("listView", d.listView),
             playerStyle = j.optInt("playerStyle", d.playerStyle),
             lyricsOnline = j.optBoolean("lyricsOnline", d.lyricsOnline),
-            extraFolders = j.optJSONArray("extraFolders")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet()
+            extraFolders = j.optJSONArray("extraFolders")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet(),
+            artistPhotos = j.optBoolean("artistPhotos", d.artistPhotos)
         )
     }
 }

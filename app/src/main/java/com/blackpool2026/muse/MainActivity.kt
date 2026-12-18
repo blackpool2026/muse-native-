@@ -65,7 +65,7 @@ class MainActivity : ComponentActivity() {
             KeyEvent.KEYCODE_S -> if (ctrl) { vm.conn.toggleShuffle(); return true }
             KeyEvent.KEYCODE_F -> if (ctrl) {
                 while (vm.pop()) { }
-                vm.tab = 0; vm.searchOpen = true
+                vm.tab = 1; vm.searchOpen = true
                 return true
             }
             KeyEvent.KEYCODE_ESCAPE -> { onBackPressedDispatcher.onBackPressed(); return true }

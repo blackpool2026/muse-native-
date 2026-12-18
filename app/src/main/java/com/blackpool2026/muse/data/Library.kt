@@ -34,6 +34,7 @@ object Library {
 
     @Synchronized fun scan(ctx: Context): List<Song> {
         val s = Store.settings
+        Stamps.ensureLoaded(ctx)
         val out = ArrayList<Song>()
         if (hasPermission(ctx)) {
             val proj = arrayOf(
@@ -68,14 +69,15 @@ object Library {
                         else rawTitle
                         val artist = c.getString(iArtist).let { if (it.isNullOrBlank() || it == "<unknown>") UNKNOWN_ARTIST else it }
                         val album = c.getString(iAlbum).let { if (it.isNullOrBlank() || it == "<unknown>") UNKNOWN_ALBUM else it }
-                        out.add(
-                            Song(
-                                id = c.getLong(iId), title = title, artist = artist, album = album,
-                                albumId = c.getLong(iAlbumId), durationMs = c.getLong(iDur), path = path,
-                                dateAdded = c.getLong(iAdded), track = c.getInt(iTrack) % 1000,
-                                year = c.getInt(iYear), size = c.getLong(iSize), mime = c.getString(iMime) ?: ""
-                            )
+                        val song = Song(
+                            id = c.getLong(iId), title = title, artist = artist, album = album,
+                            albumId = c.getLong(iAlbumId), durationMs = c.getLong(iDur), path = path,
+                            dateAdded = c.getLong(iAdded), track = c.getInt(iTrack) % 1000,
+                            year = c.getInt(iYear), size = c.getLong(iSize), mime = c.getString(iMime) ?: ""
                         )
+                        // El sello de Muse (si el MP3 lo trae) manda sobre la fecha del sistema.
+                        val st = Stamps.dateOf(song)
+                        out.add(if (st != null) song.copy(dateAdded = st) else song)
                     }
                 }
             } catch (_: Throwable) {}

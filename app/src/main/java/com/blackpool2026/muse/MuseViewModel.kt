@@ -24,7 +24,9 @@ import com.blackpool2026.muse.data.Library
 import com.blackpool2026.muse.data.Playlist
 import com.blackpool2026.muse.data.Lyrics
 import com.blackpool2026.muse.data.LyricsRepo
+import com.blackpool2026.muse.data.ArtistPhotos
 import com.blackpool2026.muse.data.Settings
+import com.blackpool2026.muse.data.Stamps
 import com.blackpool2026.muse.data.Song
 import com.blackpool2026.muse.data.Store
 import com.blackpool2026.muse.data.UNKNOWN_ARTIST
@@ -137,8 +139,44 @@ class MuseViewModel(app: Application) : AndroidViewModel(app) {
             }
             applyLibrary()
             loading = false
+            readStamps()
         }
     }
+
+    // ---------- sello de Muse (fecha dentro del MP3) ----------
+    var unstampedCount by mutableStateOf(0); private set
+    var stampBannerHidden by mutableStateOf(false)
+    private var stampJob: Job? = null
+
+    /** Lee en segundo plano el sello de los MP3 nuevos; si aparecen fechas, las aplica a la biblioteca. */
+    fun readStamps() {
+        if (stampJob?.isActive == true) return
+        stampJob = viewModelScope.launch {
+            val found = withContext(Dispatchers.IO) { Stamps.readNew(ctx, Library.all) }
+            if (found) {
+                withContext(Dispatchers.IO) { Library.scan(ctx) }
+                applyLibrary()
+            }
+            unstampedCount = Stamps.unstamped(Library.all).size
+        }
+    }
+
+    /** Escribe el sello (fecha original + identificador) dentro de los MP3 que todavía no lo tienen. */
+    fun stampSongs() {
+        val todo = Stamps.unstamped(Library.all)
+        if (todo.isEmpty()) { toast("Todas las canciones MP3 ya tienen sello"); return }
+        val now = System.currentTimeMillis() / 1000
+        val items = todo.map { s ->
+            val m = try { File(s.path).lastModified() / 1000 } catch (_: Throwable) { 0L }
+            val d = listOf(s.dateAdded, m).filter { it in 1..now }.minOrNull() ?: now
+            s to Id3.Edit(stampId = java.util.UUID.randomUUID().toString(), stampDate = d)
+        }
+        writeTags(items)
+    }
+
+    /** Foto del artista (Deezer) o null. */
+    suspend fun artistPhoto(name: String): File? =
+        if (!settings.artistPhotos) null else withContext(Dispatchers.IO) { ArtistPhotos.get(ctx, name) }
 
     /** Se llama cuando MediaStore avisa de cambios (música nueva o borrada). */
     fun onMediaChanged() { if (hasPerm && !loading) scan(false) }

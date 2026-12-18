@@ -189,6 +189,7 @@ fun SettingsMain(vm: MuseViewModel) {
             } } }
             item { Column { GroupHeader("Biblioteca"); GlassCard {
             row { ListRow(I.Folder, "Carpetas", "Elige de dónde leer la música") { vm.push(Route.FolderPicker) } }
+            row { ListRow(I.Check, "Sellar canciones", if (vm.unstampedCount > 0) "${vm.unstampedCount} MP3 sin sello · guarda su fecha dentro del archivo" else "Todos los MP3 tienen sello · la fecha viaja con el archivo") { vm.stampSongs() } }
             row { ListRow(I.Refresh, "Buscar música nueva", "${vm.songs.size} canciones en la biblioteca") { vm.scan(false); vm.toast("Buscando música…") } }
             row { ListRow(I.Refresh, "Re-escanear todo", "Vuelve a leer todo y limpia el caché de portadas") { vm.scan(true); vm.toast("Re-escaneando…") } }
             row { ListRow(I.Timer, "Duración mínima", if (s.minDurSec == 0) "Sin límite" else "${s.minDurSec} segundos") { minDlg = true } }
@@ -200,6 +201,7 @@ fun SettingsMain(vm: MuseViewModel) {
             } } }
             item { Column { GroupHeader("Reproducción"); GlassCard {
             row { ListRow(I.Tune, "Ecualizador y volumen", "Ecualizador, amplificación") { vm.push(Route.Eq) } }
+            row { SwitchRow("Fotos de artistas", "Busca la foto del artista en Deezer para su pantalla (solo envía el nombre)", s.artistPhotos) { v -> vm.update { it.copy(artistPhotos = v) } } }
             row { SwitchRow("Letras desde internet", "Busca la letra en LRCLIB cuando la canción no la trae (solo envía título, artista y duración)", s.lyricsOnline) { v -> vm.update { it.copy(lyricsOnline = v) } } }
             row {
                 SwitchRow("Omitir silencios", "Salta los silencios largos entre partes de una pista", s.skipSilence) { v ->
@@ -228,7 +230,7 @@ fun SettingsMain(vm: MuseViewModel) {
                     Covers.clearAll(); vm.toast("Caché limpiada")
                 }
             }
-            row { ListRow(I.Note, "Muse 3.8", "Reproductor nativo · com.blackpool2026.muse") {} }
+            row { ListRow(I.Note, "Muse 3.9", "Reproductor nativo · com.blackpool2026.muse") {} }
             } } }
         }
     }

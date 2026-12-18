@@ -51,7 +51,7 @@ fun BottomNav(vm: MuseViewModel) {
     val density = LocalDensity.current
     val reduce = LocalReduceFx.current
     val items = listOf(
-        I.Note to "Canciones", I.Album to "Álbumes", I.Person to "Artistas", I.Lists to "Listas", I.Heart to "Favoritas"
+        I.Home to "Inicio", I.Note to "Canciones", I.Album to "Álbumes", I.Person to "Artistas", I.Lists to "Listas", I.Heart to "Favoritas"
     )
     Column(Modifier.fillMaxWidth()) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(72.dp)) {

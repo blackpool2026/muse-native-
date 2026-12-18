@@ -100,7 +100,9 @@ fun DetailScreen(vm: MuseViewModel, ui: PlayerUi, route: Route) {
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (list.isEmpty()) EmptyState(I.Note, "Nada por aquí", "Esta lista no tiene canciones todavía.")
-            else SongListView(vm, ui, list, playlist, header = { ActionRow(vm, list) })
+            else SongListView(vm, ui, list, playlist, header = {
+                if (route is Route.Artist) ArtistHeader(vm, route.name, list) else ActionRow(vm, list)
+            })
         }
     }
 }

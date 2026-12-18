@@ -24,7 +24,10 @@ object Id3 {
         val track: String? = null,
         /** Imagen JPEG o PNG para la portada. */
         val cover: ByteArray? = null,
-        val removeCover: Boolean = false
+        val removeCover: Boolean = false,
+        /** Sello de Muse: identificador único y fecha (segundos) en que la canción entró a la biblioteca. */
+        val stampId: String? = null,
+        val stampDate: Long = 0L
     )
 
     class Info(
@@ -183,6 +186,85 @@ object Id3 {
         )
     }
 
+    /** Frame TXXX (texto personalizado) en ASCII. */
+    private fun txxxFrame(desc: String, value: String): Frame {
+        val b = ByteArrayOutputStream()
+        b.write(0)
+        b.write(desc.toByteArray(Charsets.ISO_8859_1)); b.write(0)
+        b.write(value.toByteArray(Charsets.ISO_8859_1))
+        return Frame("TXXX", 0, b.toByteArray())
+    }
+
+    /** Descripción y valor de un frame TXXX. */
+    private fun txxx(b: ByteArray): Pair<String, String>? {
+        if (b.size < 2) return null
+        val enc = b[0].toInt()
+        val cs = when (enc) { 1 -> Charsets.UTF_16; 2 -> Charsets.UTF_16BE; 3 -> Charsets.UTF_8; else -> Charsets.ISO_8859_1 }
+        val wide = enc == 1 || enc == 2
+        var i = 1
+        val desc: String
+        if (wide) {
+            while (i + 1 < b.size && !(b[i].toInt() == 0 && b[i + 1].toInt() == 0)) i += 2
+            desc = String(b, 1, minOf(i, b.size) - 1, cs)
+            i += 2
+        } else {
+            while (i < b.size && b[i].toInt() != 0) i++
+            desc = String(b, 1, minOf(i, b.size) - 1, cs)
+            i += 1
+        }
+        if (i > b.size) return null
+        val v = String(b, i, b.size - i, cs).replace("\u0000", "").trim().trim('\uFEFF')
+        return desc.trim().trim('\uFEFF') to v
+    }
+
+    /**
+     * Lee solo el sello de Muse (fecha en segundos) de un MP3 sin cargar la etiqueta completa
+     * (se saltan las portadas). null si no tiene sello o no se puede leer.
+     */
+    fun readStamp(src: InputStream): Long? {
+        val inp = BufferedInputStream(src, 32768)
+        val h = ByteArray(10)
+        if (readFully(inp, h) < 10 || h[0] != 0x49.toByte() || h[1] != 0x44.toByte() || h[2] != 0x33.toByte()) return null
+        val ver = h[3].toInt() and 0xFF
+        val flags = h[5].toInt() and 0xFF
+        if (ver != 3 && ver != 4) return null
+        if ((flags and 0x80) != 0) return null
+        val size = synchsafe(h, 6)
+        var read = 0L
+        if ((flags and 0x40) != 0) {
+            val e = ByteArray(4)
+            if (readFully(inp, e) < 4) return null
+            val len = if (ver == 4) synchsafe(e, 0) - 4 else be32(e, 0)
+            if (len < 0 || len > size) return null
+            skipN(inp, len.toLong()); read += 4 + len
+        }
+        val fh = ByteArray(10)
+        while (read + 10 <= size) {
+            if (readFully(inp, fh) < 10) return null
+            read += 10
+            if (fh[0].toInt() == 0) return null
+            val id = String(fh, 0, 4, Charsets.ISO_8859_1)
+            val len = if (ver == 4) synchsafe(fh, 4) else be32(fh, 4)
+            if (len < 0 || read + len > size) return null
+            if (id == "TXXX" && len in 2..512) {
+                val body = ByteArray(len)
+                if (readFully(inp, body) < len) return null
+                val t = txxx(body)
+                if (t != null && t.first == "MUSE_ADDED") return t.second.toLongOrNull()?.takeIf { it > 0 }
+            } else skipN(inp, len.toLong())
+            read += len
+        }
+        return null
+    }
+
+    private fun skipN(inp: InputStream, n: Long) {
+        var left = n
+        while (left > 0) {
+            val s = inp.skip(left)
+            if (s <= 0) { if (inp.read() < 0) return; left-- } else left -= s
+        }
+    }
+
     /** Letra incrustada (frame USLT) de un MP3, o null si no tiene. */
     fun readLyrics(src: InputStream): String? {
         val inp = BufferedInputStream(src, 65536)
@@ -247,12 +329,18 @@ object Id3 {
         if (edit.cover != null || edit.removeCover) drop.add("APIC")
 
         val frames = ArrayList<Frame>()
-        old?.frames?.filterTo(frames) { it.id !in drop }
+        old?.frames?.filterTo(frames) { f ->
+            f.id !in drop && !(edit.stampId != null && f.id == "TXXX" && txxx(f.body)?.first?.startsWith("MUSE_") == true)
+        }
         fun text(id: String, v: String?) { if (!v.isNullOrBlank()) frames.add(textFrame(id, v.trim())) }
         text("TIT2", edit.title); text("TPE1", edit.artist); text("TALB", edit.album)
         text("TPE2", edit.albumArtist); text("TCON", edit.genre); text("TRCK", edit.track)
         text(if (ver == 4) "TDRC" else "TYER", edit.year)
         if (edit.cover != null) frames.add(pictureFrame(edit.cover))
+        if (edit.stampId != null) {
+            frames.add(txxxFrame("MUSE_ADDED", edit.stampDate.toString()))
+            frames.add(txxxFrame("MUSE_ID", edit.stampId))
+        }
 
         val body = ByteArrayOutputStream()
         for (f in frames) {

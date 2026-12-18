@@ -84,11 +84,12 @@ fun SideNav(vm: MuseViewModel) {
     ) {
         MText("Muse", 26, FontWeight.ExtraBold, t.accent, Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
         Spacer(Modifier.height(10.dp))
-        NavRow(I.Note, "Canciones", home && vm.tab == 0) { goTab(vm, 0) }
-        NavRow(I.Album, "Álbumes", home && vm.tab == 1) { goTab(vm, 1) }
-        NavRow(I.Person, "Artistas", home && vm.tab == 2) { goTab(vm, 2) }
-        NavRow(I.Lists, "Listas", home && vm.tab == 3) { goTab(vm, 3) }
-        NavRow(I.Heart, "Favoritas", home && vm.tab == 4) { goTab(vm, 4) }
+        NavRow(I.Home, "Inicio", home && vm.tab == 0) { goTab(vm, 0) }
+        NavRow(I.Note, "Canciones", home && vm.tab == 1) { goTab(vm, 1) }
+        NavRow(I.Album, "Álbumes", home && vm.tab == 2) { goTab(vm, 2) }
+        NavRow(I.Person, "Artistas", home && vm.tab == 3) { goTab(vm, 3) }
+        NavRow(I.Lists, "Listas", home && vm.tab == 4) { goTab(vm, 4) }
+        NavRow(I.Heart, "Favoritas", home && vm.tab == 5) { goTab(vm, 5) }
         Spacer(Modifier.height(14.dp))
         MText("MÁS", 11, FontWeight.Bold, t.textDim, Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
         NavRow(I.Info, "Tu resumen", vm.current == Route.Stats) { goRoute(vm, Route.Stats) }
