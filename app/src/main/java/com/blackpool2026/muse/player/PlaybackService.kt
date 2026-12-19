@@ -32,6 +32,7 @@ import androidx.media3.session.SessionResult
 import com.blackpool2026.muse.MainActivity
 import com.blackpool2026.muse.R
 import com.blackpool2026.muse.data.Library
+import com.blackpool2026.muse.data.Loudness
 import com.blackpool2026.muse.data.SmartShuffle
 import com.blackpool2026.muse.data.Store
 import com.blackpool2026.muse.widget.MuseWidget
@@ -67,6 +68,9 @@ class PlaybackService : MediaSessionService() {
             sleepEnd.value = sleepEnd.value + minutes * 60_000L
             instance?.kick()
         }
+
+        /** Reaplica la normalización (al activarla o cambiar el objetivo en Ajustes). */
+        fun refreshNorm() { instance?.handler?.post { instance?.applyNorm() } }
 
         fun setSleep(minutes: Int) {
             instance?.player?.volume = 1f
@@ -105,6 +109,80 @@ class PlaybackService : MediaSessionService() {
         return if (player.isPlaying && pm.isInteractive) 1000L else 5000L
     }
 
+    /** Pone la ganancia de normalización de la canción actual; si aún no está medida, la mide ahora. */
+    fun applyNorm() {
+        val s0 = Store.settings
+        if (!s0.normalize) { AudioFx.setNorm(0f); return }
+        val song = player.currentMediaItem?.mediaId?.toLongOrNull()?.let { Library.byId[it] }
+        if (song == null) { AudioFx.setNorm(0f); return }
+        Loudness.ensureLoaded(this)
+        AudioFx.setNorm(Loudness.gainDb(song, s0.normTarget))
+        if (!Loudness.has(song)) {
+            val mid = song.id
+            Thread {
+                Loudness.measureNow(this, song)
+                handler.post {
+                    if (player.currentMediaItem?.mediaId?.toLongOrNull() == mid) {
+                        AudioFx.setNorm(Loudness.gainDb(song, Store.settings.normTarget))
+                    }
+                }
+            }.start()
+        }
+    }
+
+    /** Fundido entre canciones: la nueva entra suave si la anterior terminó sola. */
+    private fun onTrackChanged(reason: Int) {
+        val x = Store.settings.xfade
+        if (x > 0 && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && sleepEnd.value <= 0L) {
+            xfadeIn(x * 500L)
+        } else if (xfading) {
+            xfading = false
+            handler.removeCallbacks(xfadeRun)
+            if (sleepEnd.value <= 0L) player.volume = 1f
+        }
+    }
+
+    private var xfading = false
+    private var xfadeStart = 0L
+    private var xfadeLen = 1L
+    private val xfadeRun = object : Runnable {
+        override fun run() {
+            val p = ((SystemClock.elapsedRealtime() - xfadeStart) / xfadeLen.toFloat()).coerceIn(0f, 1f)
+            if (sleepEnd.value <= 0L) player.volume = p
+            if (p < 1f) handler.postDelayed(this, 50) else xfading = false
+        }
+    }
+    private fun xfadeIn(lenMs: Long) {
+        handler.removeCallbacks(fade)
+        handler.removeCallbacks(xfadeRun)
+        xfading = true
+        xfadeLen = lenMs.coerceAtLeast(200L)
+        xfadeStart = SystemClock.elapsedRealtime()
+        player.volume = 0f
+        handler.post(xfadeRun)
+    }
+
+    /** Fundido de salida en el último tramo de la canción (solo si hay otra después y no se repite una sola). */
+    private val xfadeOutRun = object : Runnable { override fun run() { xfadeOutTick() } }
+
+    private fun xfadeOutTick() {
+        handler.removeCallbacks(xfadeOutRun)
+        val x = Store.settings.xfade
+        if (x <= 0 || !player.isPlaying || sleepEnd.value > 0L || xfading) return
+        if (player.repeatMode == Player.REPEAT_MODE_ONE || !player.hasNextMediaItem()) return
+        val dur = player.duration
+        if (dur <= 0L) return
+        val left = dur - player.currentPosition
+        val len = x * 500L
+        if (left in 1 until len) {
+            player.volume = (left / len.toFloat()).coerceIn(0f, 1f)
+            handler.postDelayed(xfadeOutRun, 60)
+        } else {
+            if (player.volume < 1f) player.volume = 1f
+            if (left < len + 1500L) handler.postDelayed(xfadeOutRun, 150)
+        }
+    }
+
     private fun kick() { handler.removeCallbacks(tick); handler.post(tick) }
 
     private val listener = object : Player.Listener {
@@ -119,6 +197,8 @@ class PlaybackService : MediaSessionService() {
             }
             prevIndex = idx
             counted = false
+            applyNorm()
+            onTrackChanged(reason)
             pushWidget()
             updateLayout()
             saveSnap(false)
@@ -366,6 +446,7 @@ class PlaybackService : MediaSessionService() {
             }
             if (now - lastSave > 10_000) saveSnap(false)
         }
+        xfadeOutTick()
         val end = sleepEnd.value
         if (end > 0) {
             val left = end - now

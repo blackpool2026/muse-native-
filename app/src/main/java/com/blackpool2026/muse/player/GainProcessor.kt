@@ -69,7 +69,8 @@ class GainProcessor : BaseAudioProcessor() {
         if (size == 0) return
         val out = replaceOutputBuffer(size)
         val db = AudioFx.boostDb
-        if (db <= 0.05f && lim >= 0.9999f) {
+        val ng = AudioFx.normLinear
+        if (db <= 0.05f && lim >= 0.9999f && ng > 0.999f && ng < 1.001f) {
             out.put(inputBuffer)
             out.flip()
             return
@@ -91,10 +92,10 @@ class GainProcessor : BaseAudioProcessor() {
             var g = if (env <= thr) gMax else gMax * (env / thr).pow(-k)
             // Puerta suave: no amplifica el ruido de fondo por debajo de -60 dBFS
             if (env < GATE) { val q = env / GATE; g = g * q + (1f - q) }
-            val m = peak * g
+            val m = peak * g * ng
             val tgt = if (m > CEIL) CEIL / m else 1f
             lim += (tgt - lim) * (if (tgt < lim) limA else limR)
-            val gg = g * lim
+            val gg = g * lim * ng
             for (c in 0 until ch) {
                 var x = inputBuffer.getShort(i + 2 * c) / 32768f * gg
                 if (x > knee) x = knee + (1f - knee) * tanh((x - knee) / (1f - knee))

@@ -25,6 +25,10 @@ data class Settings(
     val includeAll: Boolean = false,
     val folders: Set<String>? = null,
     val boost: Int = 0,
+    /** Normalizar volumen entre canciones, objetivo 0 suave / 1 estándar / 2 fuerte, y fundido entre canciones (segundos, 0 = apagado). */
+    val normalize: Boolean = false,
+    val normTarget: Int = 1,
+    val xfade: Int = 0,
     /** Graves potentes y sonido envolvente, 0..100. */
     val bass: Int = 0,
     val surround: Int = 0,
@@ -291,6 +295,7 @@ object Store {
         put("sortKey", s.sortKey); put("sortAsc", s.sortAsc); put("grid", s.grid); put("viewMode", s.viewMode)
         put("minDurSec", s.minDurSec); put("includeAll", s.includeAll)
         if (s.folders != null) put("folders", JSONArray(s.folders.toList()))
+        put("normalize", s.normalize); put("normTarget", s.normTarget); put("xfade", s.xfade)
         put("boost", s.boost); put("bass", s.bass); put("surround", s.surround); put("skipSilence", s.skipSilence); put("speed", s.speed.toDouble())
         put("eqEnabled", s.eqEnabled); put("eqLevels", JSONArray(s.eqLevels))
         put("onboarded", s.onboarded)
@@ -322,6 +327,9 @@ object Store {
             includeAll = j.optBoolean("includeAll", d.includeAll),
             folders = j.optJSONArray("folders")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() },
             boost = j.optInt("boost", d.boost),
+            normalize = j.optBoolean("normalize", d.normalize),
+            normTarget = j.optInt("normTarget", d.normTarget),
+            xfade = j.optInt("xfade", d.xfade),
             bass = j.optInt("bass", d.bass),
             surround = j.optInt("surround", d.surround),
             skipSilence = j.optBoolean("skipSilence", d.skipSilence),

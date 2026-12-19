@@ -27,6 +27,7 @@ import com.blackpool2026.muse.data.LyricsRepo
 import com.blackpool2026.muse.data.ArtistPhotos
 import com.blackpool2026.muse.data.Settings
 import com.blackpool2026.muse.data.Stamps
+import com.blackpool2026.muse.data.Loudness
 import com.blackpool2026.muse.data.Song
 import com.blackpool2026.muse.data.Store
 import com.blackpool2026.muse.data.UNKNOWN_ARTIST
@@ -140,6 +141,7 @@ class MuseViewModel(app: Application) : AndroidViewModel(app) {
             applyLibrary()
             loading = false
             readStamps()
+            startLoudness()
         }
     }
 
@@ -246,6 +248,32 @@ class MuseViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- ajustes ----------
+    // ---------- normalización de volumen ----------
+    var loudDone by mutableStateOf(0); private set
+    var loudTotal by mutableStateOf(0); private set
+
+    fun startLoudness() {
+        if (!settings.normalize) return
+        Loudness.start(ctx, { settings.normalize }, { loudDone = Loudness.done; loudTotal = Loudness.total })
+    }
+
+    fun setNormalize(on: Boolean) {
+        update { it.copy(normalize = on) }
+        if (on) startLoudness()
+        com.blackpool2026.muse.player.PlaybackService.refreshNorm()
+    }
+
+    fun setNormTarget(i: Int) {
+        update { it.copy(normTarget = i) }
+        com.blackpool2026.muse.player.PlaybackService.refreshNorm()
+    }
+
+    fun reanalyze() {
+        Loudness.reset(ctx)
+        loudDone = 0
+        startLoudness()
+    }
+
     fun update(persist: Boolean = true, f: (Settings) -> Settings) {
         Store.updateSettings(f, persist)
     }

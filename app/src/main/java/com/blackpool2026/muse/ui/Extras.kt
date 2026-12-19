@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.blackpool2026.muse.MuseViewModel
 import com.blackpool2026.muse.player.AudioFx
+import com.blackpool2026.muse.data.Loudness
 
 // ───────────────────────── utilidades de color ─────────────────────────
 fun argbToHsv(argb: Long): FloatArray {
@@ -82,6 +83,18 @@ fun EqScreen(vm: MuseViewModel) {
     val lo = AudioFx.minLevel
     val hi = AudioFx.maxLevel
     LaunchedEffect(Unit) { vm.tip("eq") }
+    var boostAsk by remember { mutableStateOf(0) }
+    if (boostAsk > 0) {
+        MuseDialog(
+            "⚠️ Amplificación extra", { boostAsk = 0 }, confirmText = "Activar de todos modos",
+            onConfirm = { val v = boostAsk; boostAsk = 0; vm.update { it.copy(boost = v) }; vm.applyFx() }
+        ) {
+            MText(
+                "Subir el volumen por encima del nivel normal puede distorsionar el sonido y dañar tus oídos o tus audífonos y altavoces. Muse usa un limitador para evitar saturación, pero empieza con volumen bajo.",
+                14, maxLines = 8
+            )
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         TopBar("Ecualizador y volumen", { vm.pop() })
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -134,7 +147,10 @@ fun EqScreen(vm: MuseViewModel) {
                 SliderRow(
                     "Amplificación", s.boost.toFloat(), 0f..100f,
                     "+%.1f dB".format(s.boost * AudioFx.GAIN_PER_STEP_MB / 100f),
-                    onChange = { v -> vm.update(false) { it.copy(boost = v.toInt()) }; vm.applyFx() },
+                    onChange = { v ->
+                        if (s.boost == 0 && v.toInt() > 0) boostAsk = v.toInt()
+                        else { vm.update(false) { it.copy(boost = v.toInt()) }; vm.applyFx() }
+                    },
                     onDone = { vm.update { it } }
                 )
             }
@@ -145,10 +161,44 @@ fun EqScreen(vm: MuseViewModel) {
                 ) {
                     listOf("Normal" to 0, "Alto +10 dB" to 33, "Muy alto +20 dB" to 67, "Máximo +30 dB" to 100).forEach { (label, v) ->
                         Pill(label, kotlin.math.abs(s.boost - v) <= 2) {
-                            vm.update { it.copy(boost = v) }; vm.applyFx()
+                            if (s.boost == 0 && v > 0) boostAsk = v
+                            else { vm.update { it.copy(boost = v) }; vm.applyFx() }
                         }
                     }
                 }
+            }
+            item { SectionTitle("Entre canciones") }
+            item {
+                SwitchRow(
+                    "Normalizar volumen",
+                    "Iguala lo fuerte que suena cada canción. Se mide en segundo plano; no modifica tus archivos",
+                    s.normalize
+                ) { vm.setNormalize(it) }
+            }
+            if (s.normalize) {
+                item {
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Loudness.targetNames.forEachIndexed { i, name -> Pill(name, s.normTarget == i) { vm.setNormTarget(i) } }
+                        Pill("Volver a analizar", false) { vm.reanalyze() }
+                    }
+                }
+                item {
+                    MText(
+                        if (vm.loudTotal > 0) "${vm.loudDone} de ${vm.loudTotal} canciones analizadas" else "Analizando en segundo plano…",
+                        12, color = t.textDim, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                    )
+                }
+            }
+            item {
+                SliderRow(
+                    "Fundido entre canciones", s.xfade.toFloat(), 0f..12f,
+                    if (s.xfade == 0) "Apagado" else "${s.xfade} s",
+                    onChange = { v -> vm.update(false) { it.copy(xfade = v.toInt()) } },
+                    onDone = { vm.update { it } }
+                )
             }
             item {
                 SliderRow(

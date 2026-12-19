@@ -20,6 +20,11 @@ object AudioFx {
     /** Amplificación pedida en dB (0..30). La usa el compresor de [GainProcessor]. */
     @Volatile var boostDb: Float = 0f
 
+    /** Ganancia lineal de la normalización de volumen de la canción actual (1 = sin cambios). */
+    @Volatile var normLinear: Float = 1f
+
+    fun setNorm(db: Float) { normLinear = Math.pow(10.0, db / 20.0).toFloat() }
+
     /** Cada punto del control de amplificación (0..100) suma 0,30 dB: el máximo son +30 dB. */
     const val GAIN_PER_STEP_MB = 30
 
