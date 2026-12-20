@@ -298,6 +298,7 @@ fun HomeTop(vm: MuseViewModel) {
             MuseMenu(moreOpen, { moreOpen = false }) {
                 MenuItem("Buscar música nueva") { moreOpen = false; vm.scan(false); vm.toast("Buscando música…") }
                 MenuItem("Re-escanear todo") { moreOpen = false; vm.scan(true); vm.toast("Re-escaneando…") }
+                if (tab == 2 || tab == 1) MenuItem("Asignar artista a desconocidas") { moreOpen = false; vm.push(Route.AssignArtist) }
                 MenuItem("Temas") { moreOpen = false; vm.push(Route.Themes) }
                 MenuItem("Ajustes") { moreOpen = false; vm.push(Route.Settings) }
             }
@@ -440,6 +441,10 @@ fun SelectionTop(vm: MuseViewModel, list: List<Song>) {
             MText(fmtTime(sel.sumOf { it.durationMs }), 12, color = t.textDim)
         }
         var moreOpen by remember { mutableStateOf(false) }
+        var assignOpen by remember { mutableStateOf(false) }
+        if (assignOpen) TextInputDialog("Artista para ${plural(sel.size, "canción", "canciones")}", "", "Asignar", { assignOpen = false }) {
+            assignOpen = false; vm.assignArtist(sel, it, false); vm.clearSelection()
+        }
         IconBtn(I.Play, { vm.play(sel, 0); vm.clearSelection() }, t.accent)
         IconBtn(I.Lists, { vm.pickerIds = sel.map { it.id } })
         IconBtn(I.Heart, { vm.addFavs(sel); vm.clearSelection() })
@@ -451,6 +456,7 @@ fun SelectionTop(vm: MuseViewModel, list: List<Song>) {
                     moreOpen = false; vm.conn.addToQueue(sel); vm.toast("Añadidas a la cola"); vm.clearSelection()
                 }
                 MenuItem("Poner portada a la selección") { moreOpen = false; vm.requestCover(sel); vm.clearSelection() }
+                MenuItem("Asignar artista a la selección") { moreOpen = false; assignOpen = true }
                 MenuItem("Editar información de la selección") { moreOpen = false; vm.editInfo(sel); vm.clearSelection() }
                 if (sel.any { Covers.hasCustom(it.id) })
                     MenuItem("Quitar portadas propias") { moreOpen = false; vm.removeCover(sel); vm.clearSelection() }
@@ -498,39 +504,62 @@ fun ListRow(icon: I, title: String, sub: String, onClick: () -> Unit) {
 }
 
 @Composable
+private fun SmartTile(icon: I, title: String, sub: String, modifier: Modifier, onClick: () -> Unit) {
+    val t = LocalMuse.current
+    Column(
+        modifier.clip(RoundedCornerShape(18.dp)).background(t.card).border(1.dp, t.stroke, RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick).padding(12.dp)
+    ) {
+        Box(Modifier.size(36.dp).clip(CircleShape).background(t.accent.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+            Ic(icon, t.accent, 20.dp)
+        }
+        Spacer(Modifier.height(8.dp))
+        MText(title, 13, FontWeight.SemiBold, maxLines = 2)
+        MText(sub, 11, color = t.textDim, maxLines = 2)
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String, count: Int, action: @Composable () -> Unit = {}) {
+    val t = LocalMuse.current
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        MText(title.uppercase(), 12, FontWeight.Bold, t.accent)
+        Spacer(Modifier.width(8.dp))
+        MText("$count", 12, color = t.textDim)
+        Spacer(Modifier.weight(1f))
+        action()
+    }
+}
+
+@Composable
 fun PlaylistsTab(vm: MuseViewModel) {
     var creating by remember { mutableStateOf(false) }
     if (creating) TextInputDialog("Nueva lista", "", "Crear", { creating = false }) {
         vm.createPlaylist(it, emptyList()); creating = false
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
-        item { SectionTitle("Inteligentes") }
-        item { ListRow(I.Speed, "Más escuchadas", "Tus canciones más reproducidas") { vm.push(Route.Smart("top")) } }
-        item { ListRow(I.Timer, "Reproducidas recientemente", "Lo último que escuchaste") { vm.push(Route.Smart("recent")) } }
-        item { ListRow(I.Add, "Agregadas recientemente", "Las últimas 100 canciones nuevas") { vm.push(Route.Smart("added")) } }
+    val mode = vm.settings.listView
+    val byId = com.blackpool2026.muse.data.Library.byId
+    val listItems = remember(vm.playlists, byId) {
+        vm.playlists.map { p -> GroupItem(p.id.toString(), p.name, plural(p.ids.size, "canción", "canciones"), p.ids.firstNotNullOfOrNull { byId[it] }) }
+    }
+    val folderItems = remember(vm.folders) {
+        vm.folders.map { f -> GroupItem(f.path, f.name, plural(f.songs.size, "canción", "canciones"), f.songs.firstOrNull()) }
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+        // Inteligentes: tres fichas compactas en una sola fila.
+        item { SectionHeader("Inteligentes", 3) }
         item {
-            Row(Modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { SectionTitle("Mis listas") }
-                ActionButton("Nueva", I.Add, { creating = true }, filled = false)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SmartTile(I.Speed, "Más escuchadas", "Las que más suenan", Modifier.weight(1f)) { vm.push(Route.Smart("top")) }
+                SmartTile(I.Timer, "Recientes", "Lo último que oíste", Modifier.weight(1f)) { vm.push(Route.Smart("recent")) }
+                SmartTile(I.Add, "Agregadas", "Las últimas 100", Modifier.weight(1f)) { vm.push(Route.Smart("added")) }
             }
         }
+        item { SectionHeader("Mis listas", vm.playlists.size) { ActionButton("Nueva", I.Add, { creating = true }, filled = false) } }
         if (vm.playlists.isEmpty()) {
-            item { MText("Aún no tienes listas. Crea una o añade canciones con la selección múltiple.", 13, color = LocalMuse.current.textDim, modifier = Modifier.padding(16.dp), maxLines = 3) }
-        }
-        if (vm.settings.listView == 0) {
-            itemsIndexed(vm.playlists, key = { _, p -> p.id }) { _, p ->
-                ListRow(I.Lists, p.name, plural(p.ids.size, "canción", "canciones")) { vm.push(Route.Playlist(p.id)) }
-            }
-        } else if (vm.playlists.isNotEmpty()) {
-            item {
-                val byId = com.blackpool2026.muse.data.Library.byId
-                val gi = vm.playlists.map { p -> GroupItem(p.id.toString(), p.name, plural(p.ids.size, "canción", "canciones"), p.ids.firstNotNullOfOrNull { byId[it] }) }
-                GroupFlow(gi, vm.settings.listView, false) { vm.push(Route.Playlist(it.key.toLong())) }
-            }
-        }
-        item { SectionTitle("Carpetas") }
-        itemsIndexed(vm.folders, key = { _, f -> f.path }) { _, f ->
-            ListRow(I.Folder, f.name, plural(f.songs.size, "canción", "canciones")) { vm.push(Route.Folder(f.path)) }
-        }
+            item { MText("Aún no tienes listas. Crea una o añade canciones con la selección múltiple.", 13, color = LocalMuse.current.textDim, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), maxLines = 3) }
+        } else item { GroupFlow(listItems, mode, false) { vm.push(Route.Playlist(it.key.toLong())) } }
+        item { SectionHeader("Carpetas", vm.folders.size) }
+        item { GroupFlow(folderItems, mode, false, icon = I.Folder) { vm.push(Route.Folder(it.key)) } }
     }
 }

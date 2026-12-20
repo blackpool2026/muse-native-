@@ -230,7 +230,7 @@ fun SettingsMain(vm: MuseViewModel) {
                     Covers.clearAll(); vm.toast("Caché limpiada")
                 }
             }
-            row { ListRow(I.Note, "Muse 3.10", "Reproductor nativo · com.blackpool2026.muse") {} }
+            row { ListRow(I.Note, "Muse 3.11", "Reproductor nativo · com.blackpool2026.muse") {} }
             } } }
         }
     }

@@ -30,6 +30,7 @@ import com.blackpool2026.muse.data.Stamps
 import com.blackpool2026.muse.data.Loudness
 import com.blackpool2026.muse.data.Song
 import com.blackpool2026.muse.data.Store
+import com.blackpool2026.muse.data.ArtistFix
 import com.blackpool2026.muse.data.UNKNOWN_ARTIST
 import com.blackpool2026.muse.data.norm
 import com.blackpool2026.muse.player.AudioFx
@@ -58,6 +59,7 @@ sealed class Route {
     data object FolderPicker : Route()
     data object Help : Route()
     data object Stats : Route()
+    data object AssignArtist : Route()
 }
 
 class MuseViewModel(app: Application) : AndroidViewModel(app) {
@@ -173,7 +175,21 @@ class MuseViewModel(app: Application) : AndroidViewModel(app) {
             val d = listOf(s.dateAdded, m).filter { it in 1..now }.minOrNull() ?: now
             s to Id3.Edit(stampId = java.util.UUID.randomUUID().toString(), stampDate = d)
         }
-        writeTags(items)
+        writeTags(items, "Sellando canciones")
+    }
+
+
+    /** Canciones cuyo artista es desconocido. */
+    fun unknownArtistSongs(): List<Song> = Library.all.filter { it.artist == UNKNOWN_ARTIST }
+
+    /** Pone este artista a varias canciones. Siempre se guarda en Muse; con [inFile] también dentro de los MP3. */
+    fun assignArtist(list: List<Song>, name: String, inFile: Boolean) {
+        val n = name.trim()
+        if (n.isEmpty() || list.isEmpty()) return
+        ArtistFix.set(ctx, list, n)
+        scan(false)
+        toast(if (list.size == 1) "Artista asignado" else "Artista asignado a ${list.size} canciones")
+        if (inFile) writeTags(list.map { it to Id3.Edit(artist = n) }, "Guardando artista en los archivos")
     }
 
     /** Foto del artista (Deezer) o null. */
@@ -539,7 +555,7 @@ class MuseViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- guardar dentro de los archivos (MP3) ----------
-    class TagProgress(val done: Int, val total: Int, val failed: Int)
+    class TagProgress(val done: Int, val total: Int, val failed: Int, val label: String = "Guardando en los archivos")
 
     var tagProgress by mutableStateOf<TagProgress?>(null); private set
     var permissionRequest by mutableStateOf<android.app.PendingIntent?>(null); private set
@@ -584,7 +600,7 @@ class MuseViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Escribe cambios en las etiquetas de varios MP3, con progreso y copia de seguridad temporal por archivo. */
-    fun writeTags(items: List<Pair<Song, Id3.Edit>>) {
+    fun writeTags(items: List<Pair<Song, Id3.Edit>>, label: String = "Guardando en los archivos") {
         if (tagJob?.isActive == true) { toast("Ya hay un guardado en curso"); return }
         val mp3 = items.filter { TagWriter.isMp3(it.first) }
         val skipped = items.size - mp3.size
@@ -595,7 +611,7 @@ class MuseViewModel(app: Application) : AndroidViewModel(app) {
             var failed = 0
             var lastErr = ""
             val okPaths = ArrayList<String>()
-            tagProgress = TagProgress(0, mp3.size, 0)
+            tagProgress = TagProgress(0, mp3.size, 0, label)
             loop@ for (chunk in mp3.chunked(100)) {
                 if (!askWrite(chunk.map { it.first.uri })) {
                     lastErr = "no diste permiso para modificar los archivos"
@@ -606,7 +622,7 @@ class MuseViewModel(app: Application) : AndroidViewModel(app) {
                     if (tagCancel) { failed += mp3.size - done - failed; lastErr = "cancelado"; break@loop }
                     val err = withContext(Dispatchers.IO) { TagWriter.apply(ctx, song.uri, edit) }
                     if (err == null) { done++; okPaths.add(song.path) } else { failed++; lastErr = err }
-                    tagProgress = TagProgress(done + failed, mp3.size, failed)
+                    tagProgress = TagProgress(done + failed, mp3.size, failed, label)
                 }
             }
             tagProgress = null

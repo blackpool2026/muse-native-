@@ -168,26 +168,35 @@ fun GroupViews(items: List<GroupItem>, mode: Int, circleRows: Boolean, onClick: 
     }
 }
 
-/** Para pocas tarjetas dentro de otra lista (las listas del usuario): se dibujan en filas, sin desplazamiento propio. */
+/**
+ * Para pocas tarjetas dentro de otra lista (listas y carpetas): se dibujan en filas, sin desplazamiento propio.
+ * Cuadrícula y círculos usan 3 columnas (si no, los círculos salen enormes); mosaico y bento, 2.
+ * Con [icon], el estilo "Lista" muestra ese icono en vez de la portada (carpetas).
+ */
 @Composable
-fun GroupFlow(items: List<GroupItem>, mode: Int, circleRows: Boolean, onClick: (GroupItem) -> Unit) {
+fun GroupFlow(items: List<GroupItem>, mode: Int, circleRows: Boolean, icon: I? = null, onClick: (GroupItem) -> Unit) {
+    if (items.isEmpty()) return
     when (mode) {
         0, 3, 5 -> Column {
-            items.forEachIndexed { i, g -> GroupCard(mode, g, i, circleRows, { onClick(g) }) }
+            items.forEachIndexed { i, g ->
+                if (icon != null && mode == 0) ListRow(icon, g.title, g.sub) { onClick(g) }
+                else GroupCard(mode, g, i, circleRows, { onClick(g) })
+            }
         }
         else -> {
-            // dos columnas; en bento, cada quinta tarjeta ocupa la fila completa
+            val cols = if (mode == 1 || mode == 4) 3 else 2
             val rows = mutableListOf<List<Pair<Int, GroupItem>>>()
             var i = 0
             while (i < items.size) {
                 if (mode == 6 && i % 5 == 0) { rows += listOf(i to items[i]); i++ }
-                else { val end = minOf(i + 2, items.size); rows += (i until end).map { it to items[it] }; i = end }
+                else { val end = minOf(i + cols, items.size); rows += (i until end).map { it to items[it] }; i = end }
             }
             Column(Modifier.padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 rows.forEach { r ->
+                    val full = mode == 6 && r[0].first % 5 == 0
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         r.forEach { (idx, g) -> GroupCard(mode, g, idx, circleRows, { onClick(g) }, Modifier.weight(1f)) }
-                        if (r.size == 1 && !(mode == 6 && r[0].first % 5 == 0)) Spacer(Modifier.weight(1f))
+                        if (!full) repeat(cols - r.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }

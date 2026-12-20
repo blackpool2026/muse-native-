@@ -12,8 +12,8 @@ android {
         applicationId = "com.blackpool2026.muse"
         minSdk = 26
         targetSdk = 34
-        versionCode = 48
-        versionName = "3.10.0"
+        versionCode = 49
+        versionName = "3.11.0"
         resourceConfigurations += listOf("es", "en")
     }
 

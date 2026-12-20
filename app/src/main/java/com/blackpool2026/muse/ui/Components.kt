@@ -343,9 +343,10 @@ fun MuseMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable andr
     DropdownMenu(
         expanded = expanded, onDismissRequest = onDismiss,
         shape = RoundedCornerShape(20.dp),
-        containerColor = t.bg2.copy(alpha = 0.97f),
-        tonalElevation = 0.dp, shadowElevation = 14.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, t.stroke),
+        // Translúcido: deja ver el fondo (foto o color) y se adapta a cualquier tema.
+        containerColor = t.bg2.copy(alpha = 0.55f),
+        tonalElevation = 0.dp, shadowElevation = 0.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, t.text.copy(alpha = 0.22f)),
         content = content
     )
 }

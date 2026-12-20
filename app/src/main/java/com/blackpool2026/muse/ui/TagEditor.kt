@@ -201,24 +201,35 @@ fun TagEditor(vm: MuseViewModel, songs: List<Song>) {
     }
 }
 
-/** Tarjeta con el avance mientras se guarda en los archivos. */
+/** Avance de un guardado en archivos: tarjeta centrada sobre un fondo atenuado, para que no se mezcle con nada. */
 @Composable
 fun BoxScope.TagProgressCard(vm: MuseViewModel, p: MuseViewModel.TagProgress) {
     val t = LocalMuse.current
-    Column(
-        Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 110.dp).fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp)).background(t.card).border(1.dp, t.stroke, RoundedCornerShape(18.dp))
-            .padding(16.dp)
+    Box(
+        Modifier.matchParentSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f))
+            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { },
+        contentAlignment = Alignment.Center
     ) {
-        MText("Guardando en los archivos… ${p.done} de ${p.total}", 14, FontWeight.SemiBold, maxLines = 2)
-        Spacer(Modifier.height(8.dp))
-        LinearProgressIndicator(
-            progress = { if (p.total == 0) 0f else p.done.toFloat() / p.total },
-            color = t.accent, trackColor = t.stroke, modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(8.dp))
-        MText("Mantén Muse abierta hasta que termine.", 12, color = t.textDim)
-        Spacer(Modifier.height(8.dp))
-        ActionButton("Cancelar", I.Close, { vm.cancelTagWrite() }, false)
+        Column(
+            Modifier.padding(horizontal = 28.dp).fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp)).background(t.bar).border(1.dp, t.stroke, RoundedCornerShape(24.dp))
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            MText(p.label, 17, FontWeight.Bold, maxLines = 2)
+            Spacer(Modifier.height(14.dp))
+            LinearProgressIndicator(
+                progress = { if (p.total == 0) 0f else p.done.toFloat() / p.total },
+                color = t.accent, trackColor = t.stroke, modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(10.dp))
+            val pct = if (p.total == 0) 0 else p.done * 100 / p.total
+            MText("${p.done} de ${p.total} · $pct %", 14, FontWeight.SemiBold, t.accent)
+            if (p.failed > 0) MText("${p.failed} sin guardar", 12, color = t.textDim)
+            Spacer(Modifier.height(8.dp))
+            MText("Mantén Muse abierta hasta que termine.", 12, color = t.textDim, maxLines = 2)
+            Spacer(Modifier.height(14.dp))
+            ActionButton("Cancelar", I.Close, { vm.cancelTagWrite() }, false)
+        }
     }
 }

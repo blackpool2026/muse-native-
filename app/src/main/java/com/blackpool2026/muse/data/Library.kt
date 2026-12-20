@@ -35,6 +35,7 @@ object Library {
     @Synchronized fun scan(ctx: Context): List<Song> {
         val s = Store.settings
         Stamps.ensureLoaded(ctx)
+        ArtistFix.ensureLoaded(ctx)
         val out = ArrayList<Song>()
         if (hasPermission(ctx)) {
             val proj = arrayOf(
@@ -77,7 +78,11 @@ object Library {
                         )
                         // El sello de Muse (si el MP3 lo trae) manda sobre la fecha del sistema.
                         val st = Stamps.dateOf(song)
-                        out.add(if (st != null) song.copy(dateAdded = st) else song)
+                        var fin = if (st != null) song.copy(dateAdded = st) else song
+                        // Artista puesto a mano en Muse (para canciones sin artista).
+                        val fx = ArtistFix.artistOf(fin)
+                        if (fx != null) fin = fin.copy(artist = fx)
+                        out.add(fin)
                     }
                 }
             } catch (_: Throwable) {}
