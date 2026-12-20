@@ -57,7 +57,9 @@ fun DetailScreen(vm: MuseViewModel, ui: PlayerUi, route: Route) {
         is Route.Smart -> {
             title = when (route.kind) {
                 "top" -> "Más escuchadas"; "recent" -> "Reproducidas recientemente"
-                "added" -> "Agregadas recientemente"; else -> "Favoritas"
+                "added" -> "Agregadas recientemente"; "never" -> "Nunca reproducidas"
+                "week" -> "Añadidas esta semana"; "month" -> "Escuchadas este mes"
+                "forgot" -> "Olvidadas (más de 3 meses)"; else -> "Favoritas"
             }
             list = vm.smartList(route.kind)
         }

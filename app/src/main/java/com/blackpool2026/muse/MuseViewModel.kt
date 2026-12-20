@@ -60,6 +60,7 @@ sealed class Route {
     data object Help : Route()
     data object Stats : Route()
     data object AssignArtist : Route()
+    data object Duplicates : Route()
 }
 
 class MuseViewModel(app: Application) : AndroidViewModel(app) {
@@ -809,7 +810,46 @@ class MuseViewModel(app: Application) : AndroidViewModel(app) {
                 all.filter { lp.containsKey(it.id) }.sortedByDescending { lp[it.id] ?: 0L }.take(100)
             }
             "added" -> all.sortedByDescending { it.dateAdded }.take(100)
+            "never" -> all.filter { (plays[it.id] ?: 0) == 0 }.sortedByDescending { it.dateAdded }
+            "week" -> {
+                val from = System.currentTimeMillis() / 1000 - 7 * 86400L
+                all.filter { it.dateAdded >= from }.sortedByDescending { it.dateAdded }
+            }
+            "month" -> {
+                val lp = Store.lastPlayed
+                val from = System.currentTimeMillis() - 30 * 86400_000L
+                all.filter { (lp[it.id] ?: 0L) >= from }.sortedByDescending { plays[it.id] ?: 0 }
+            }
+            "forgot" -> {
+                val lp = Store.lastPlayed
+                val to = System.currentTimeMillis() - 90 * 86400_000L
+                all.filter { (plays[it.id] ?: 0) > 0 && (lp[it.id] ?: Long.MAX_VALUE) < to }.sortedBy { lp[it.id] ?: 0L }
+            }
             else -> emptyList()
+        }
+    }
+
+
+    /** Borra canciones del teléfono. En Android 11+ el sistema pide confirmación. */
+    fun deleteSongs(list: List<Song>) {
+        if (list.isEmpty()) return
+        viewModelScope.launch {
+            val deleted: Int
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                val ok = try {
+                    val d = CompletableDeferred<Boolean>()
+                    permWaiter = d
+                    permissionRequest = android.provider.MediaStore.createDeleteRequest(ctx.contentResolver, list.map { it.uri })
+                    d.await()
+                } catch (_: Throwable) { permissionRequest = null; false }
+                deleted = if (ok) list.size else 0
+            } else {
+                deleted = withContext(Dispatchers.IO) {
+                    list.count { try { ctx.contentResolver.delete(it.uri, null, null) > 0 } catch (_: Throwable) { false } }
+                }
+            }
+            if (deleted > 0) scan(false)
+            toast(if (deleted == 0) "No se borró nada" else if (deleted == 1) "1 canción borrada" else "$deleted canciones borradas")
         }
     }
 

@@ -298,7 +298,8 @@ fun HomeTop(vm: MuseViewModel) {
             MuseMenu(moreOpen, { moreOpen = false }) {
                 MenuItem("Buscar música nueva") { moreOpen = false; vm.scan(false); vm.toast("Buscando música…") }
                 MenuItem("Re-escanear todo") { moreOpen = false; vm.scan(true); vm.toast("Re-escaneando…") }
-                if (tab == 2 || tab == 1) MenuItem("Asignar artista a desconocidas") { moreOpen = false; vm.push(Route.AssignArtist) }
+                if (tab == 0) MenuItem("Buscar canciones duplicadas") { moreOpen = false; vm.push(Route.Duplicates) }
+                if (tab in 0..2) MenuItem("Asignar artista a desconocidas") { moreOpen = false; vm.push(Route.AssignArtist) }
                 MenuItem("Temas") { moreOpen = false; vm.push(Route.Themes) }
                 MenuItem("Ajustes") { moreOpen = false; vm.push(Route.Settings) }
             }
@@ -547,12 +548,24 @@ fun PlaylistsTab(vm: MuseViewModel) {
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
         // Inteligentes: tres fichas compactas en una sola fila.
-        item { SectionHeader("Inteligentes", 3) }
+        item { SectionHeader("Inteligentes", 9) }
         item {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SmartTile(I.Speed, "Más escuchadas", "Las que más suenan", Modifier.weight(1f)) { vm.push(Route.Smart("top")) }
-                SmartTile(I.Timer, "Recientes", "Lo último que oíste", Modifier.weight(1f)) { vm.push(Route.Smart("recent")) }
-                SmartTile(I.Add, "Agregadas", "Las últimas 100", Modifier.weight(1f)) { vm.push(Route.Smart("added")) }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SmartTile(I.Speed, "Más escuchadas", "Las que más suenan", Modifier.weight(1f)) { vm.push(Route.Smart("top")) }
+                    SmartTile(I.Timer, "Recientes", "Lo último que oíste", Modifier.weight(1f)) { vm.push(Route.Smart("recent")) }
+                    SmartTile(I.Add, "Agregadas", "Las últimas 100", Modifier.weight(1f)) { vm.push(Route.Smart("added")) }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SmartTile(I.Spark, "Nunca reproducidas", "Aún sin estrenar", Modifier.weight(1f)) { vm.push(Route.Smart("never")) }
+                    SmartTile(I.Calendar, "Esta semana", "Añadidas en 7 días", Modifier.weight(1f)) { vm.push(Route.Smart("week")) }
+                    SmartTile(I.Chart, "Del mes", "Escuchadas en 30 días", Modifier.weight(1f)) { vm.push(Route.Smart("month")) }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SmartTile(I.Refresh, "Olvidadas", "Más de 3 meses sin sonar", Modifier.weight(1f)) { vm.push(Route.Smart("forgot")) }
+                    SmartTile(I.Person, "Sin artista", "Ponles uno de golpe", Modifier.weight(1f)) { vm.push(Route.AssignArtist) }
+                    SmartTile(I.Queue, "Duplicadas", "Repetidas para limpiar", Modifier.weight(1f)) { vm.push(Route.Duplicates) }
+                }
             }
         }
         item { SectionHeader("Mis listas", vm.playlists.size) { ActionButton("Nueva", I.Add, { creating = true }, filled = false) } }

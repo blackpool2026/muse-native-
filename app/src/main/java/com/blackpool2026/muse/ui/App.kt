@@ -214,6 +214,7 @@ fun MainContent(vm: MuseViewModel) {
                         if (r == null) HomeScreen(vm, ui)
                         else when (r) {
                             Route.AssignArtist -> AssignArtistScreen(vm)
+                            Route.Duplicates -> DuplicatesScreen(vm)
                             Route.Settings, Route.Themes, Route.Eq, Route.FolderPicker, Route.Help, Route.Stats -> SettingsScreen(vm, r)
                             else -> DetailScreen(vm, ui, r)
                         }
