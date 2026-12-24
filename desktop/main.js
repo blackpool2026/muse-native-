@@ -122,7 +122,7 @@ ipcMain.handle('library:scan', async (e, folders) => {
         next[p] = { v: 3, m: st.mtimeMs, s: st.size, d };
         const born = st.birthtimeMs > 0 ? st.birthtimeMs : st.mtimeMs;
         const ov = store.dates && store.dates[path.basename(p).toLowerCase() + '|' + st.size];
-        songs.push({ id: p, path: p, added: d.stamp > 0 ? d.stamp : ov > 0 ? ov : Math.min(st.mtimeMs, born), ...d });
+        songs.push({ id: p, path: p, added: (d.stamp > 0 || ov > 0) ? Math.min(...[d.stamp, ov].filter((x) => x > 0)) : Math.min(st.mtimeMs, born), ...d });
       } catch (_) {}
       done++;
       if (done % 25 === 0 || done === total) send();
@@ -138,7 +138,7 @@ ipcMain.handle('library:scan', async (e, folders) => {
 // Cada MP3 sin sello recibe MUSE_ID y MUSE_ADDED dentro de su etiqueta ID3, para que viaje con la canción al teléfono.
 let stamping = false;
 async function startStamp(songs) {
-  if (store.autoStamp === false || stamping) return;
+  if (store.autoStamp !== true || stamping) return;
   const todo = songs.filter((s) => /\.mp3$/i.test(s.path) && !s.mid);
   if (!todo.length) return;
   stamping = true;
@@ -149,13 +149,13 @@ async function startStamp(songs) {
   send('stamp:progress', { done, total });
   async function worker() {
     while (idx < todo.length) {
-      if (store.autoStamp === false) { idx = todo.length; break; }
+      if (store.autoStamp !== true) { idx = todo.length; break; }
       const s = todo[idx++];
       try {
         const st = await fsp.stat(s.path);
         const born = st.birthtimeMs > 0 ? st.birthtimeMs : st.mtimeMs;
         const now = Date.now() / 1000;
-        let sec = s.stamp > 0 ? Math.floor(s.stamp / 1000) : Math.floor(Math.min(st.mtimeMs, born) / 1000);
+        let sec = s.stamp > 0 ? Math.floor(s.stamp / 1000) : s.added > 0 ? Math.floor(s.added / 1000) : Math.floor(Math.min(st.mtimeMs, born) / 1000);
         if (!(sec > 0 && sec <= now)) sec = Math.floor(now);
         const mid = crypto.randomUUID();
         const r = await stampFile(s.path, mid, sec);

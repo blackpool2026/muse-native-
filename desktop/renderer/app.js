@@ -75,7 +75,7 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.re
 const DEF = {
   folders: [], theme: 'obsidiana', sortKey: 'title', sortAsc: true, volume: 0.8, boost: 0, speed: 1,
   shuffle: false, repeat: 0, eq: [0, 0, 0, 0, 0], bass: 0, favorites: {}, playlists: [], plays: {}, last: null,
-  normalize: false, normTarget: 1, gains: {}, xfade: 0, viewMode: 0, fx: 0, liveBg: true, bubble: 1, artistPhotos: true, autoStamp: true, artistFix: {}
+  normalize: false, normTarget: 1, gains: {}, xfade: 0, viewMode: 0, fx: 0, liveBg: true, bubble: 1, artistPhotos: true, autoStamp: false, artistFix: {}
 };
 const store = Object.assign({}, DEF, API.getStore() || {});
 const save = (k) => API.setStore(k, store[k]);

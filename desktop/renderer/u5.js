@@ -11,7 +11,7 @@ const U5 = (() => {
   const nPlays = (s) => (store.plays[s.id] || {}).n || 0;
 
   function card(s, list, label, px = 150) {
-    const c = h('div', { class: 'hcard', style: `width:${px}px` }, cov(s, px), h('div', { class: 't' }, s.title), h('div', { class: 'a' }, s.artist));
+    const c = h('div', { class: 'hcard', style: `width:${px}px` }, cov(s, 220), h('div', { class: 't' }, s.title), h('div', { class: 'a' }, s.artist));
     c.addEventListener('click', () => playList(list, s.id, label, false));
     c.addEventListener('contextmenu', (e) => { e.preventDefault(); songMenu(e.clientX, e.clientY, s, list, label); });
     return c;
@@ -20,7 +20,19 @@ const U5 = (() => {
     if (!list.length) return null;
     const row = h('div', { class: 'hrow' });
     list.slice(0, 20).forEach((s) => row.append(card(s, list, label)));
-    return h('section', { class: 'hsec' }, h('h3', null, title, more ? h('button', { class: 'chip', onclick: more }, 'Ver todo') : null), row);
+    return h('section', { class: 'hsec' }, h('h3', null, title, more ? h('button', { class: 'chip', onclick: more }, 'Ver todo') : null, arrows(row)), row);
+  }
+  // Flechas para recorrer una fila de tarjetas (en PC se usa el ratón, no el dedo).
+  function arrows(row) {
+    const left = icon('back', 18), right = icon('back', 18); right.style.transform = 'rotate(180deg)';
+    const go = (d) => row.scrollBy({ left: d * Math.max(200, row.clientWidth * 0.85), behavior: 'smooth' });
+    return h('div', { class: 'hnav' }, h('button', { class: 'ibtn', title: 'Anterior', onclick: () => go(-1) }, left), h('button', { class: 'ibtn', title: 'Siguiente', onclick: () => go(1) }, right));
+  }
+  function quick(label, list, sub, fn) {
+    const s = list[0] || S.songs[0];
+    const e = h('div', { class: 'hq' }, cov(s, 96), h('div', { class: 'tx' }, h('b', null, label), h('small', null, sub)));
+    e.addEventListener('click', fn);
+    return e;
   }
 
   function home(view) {
@@ -33,7 +45,6 @@ const U5 = (() => {
       h('div', { class: 'acts' },
         h('button', { class: 'btn', onclick: () => playList(S.songs, null, 'Mezcla inteligente', true) }, icon('play', 18), 'Reproducir algo'),
         h('button', { class: 'btn ghost', onclick: () => playList(S.songs, null, 'Mezcla inteligente', true) }, icon('shuffle', 18), 'Mezcla inteligente'))));
-    const rc = resumeCard(); if (rc) sc.append(rc);
     const now = Date.now();
     const recent = Object.keys(store.plays).map((id) => getSong(id)).filter((s) => s && store.plays[s.id].last)
       .sort((a, b) => store.plays[b.id].last - store.plays[a.id].last).slice(0, 20);
@@ -41,21 +52,39 @@ const U5 = (() => {
     const old = S.songs.filter((s) => { const p = store.plays[s.id]; return !p || !p.n || now - (p.last || 0) > 30 * 864e5; });
     const redis = shuffled(old, dayNo()).slice(0, 20);
     const added = S.songs.slice().sort((a, b) => b.added - a.added).slice(0, 20);
+    // Cabecera de escritorio: tarjeta grande para continuar + accesos rápidos.
+    const canResume = !!resumeCard();
+    const fs0 = recent[0] || top[0] || S.songs[0];
+    const favs = S.songs.filter((s) => isFav(s.id));
+    const fl = recent.length ? recent : top.length ? top : S.songs;
+    const feat = h('div', { class: 'hfeat' }, cov(fs0, 220),
+      h('div', { class: 'fi' }, h('small', null, recent.length ? 'CONTINUAR ESCUCHANDO' : 'PARA EMPEZAR'),
+        h('h2', null, fs0.title), h('div', { class: 'fa' }, fs0.artist),
+        h('div', { class: 'acts' }, h('button', { class: 'btn', onclick: (e) => { e.stopPropagation(); if (canResume) resumeLast(true); else playList(fl, fs0.id, recent.length ? 'Escuchadas recientemente' : 'Biblioteca', false); } }, icon('play', 18), 'Reproducir'))));
+    feat.addEventListener('click', () => { if (canResume) resumeLast(true); else playList(fl, fs0.id, recent.length ? 'Escuchadas recientemente' : 'Biblioteca', false); });
+    feat.addEventListener('contextmenu', (e) => { e.preventDefault(); songMenu(e.clientX, e.clientY, fs0, fl, 'Biblioteca'); });
+    sc.append(h('div', { class: 'hhero' }, feat, h('div', { class: 'hquick' },
+      quick('Favoritas', favs, favs.length + ' canciones', () => nav('favs')),
+      quick('Más escuchadas', top, top.length + ' con reproducciones', () => go({ name: 'detail', type: 'mix', key: 'top' })),
+      quick('Recién añadidas', added, 'Lo último que llegó', () => go({ name: 'detail', type: 'mix', key: 'new' })),
+      quick('Redescubre', redis, 'Hace tiempo que no suenan', () => go({ name: 'detail', type: 'mix', key: 'redis' })),
+      quick('Aleatorio', S.songs, 'Toda tu biblioteca', () => playList(S.songs, null, 'Aleatorio', true)),
+      quick('Mezcla inteligente', S.songs, 'Según lo que escuchas', () => playList(S.songs, null, 'Mezcla inteligente', true)))));
     for (const sec of [
-      section('Continuar escuchando', recent, 'Escuchadas recientemente'),
+      section('Escuchadas hace poco', recent, 'Escuchadas recientemente'),
       section('Lo más escuchado', top, 'Más escuchadas', () => go({ name: 'detail', type: 'mix', key: 'top' })),
       section('Redescubre', redis, 'Redescubre', () => go({ name: 'detail', type: 'mix', key: 'redis' })),
       section('Añadidas recientemente', added, 'Recién añadidas', () => go({ name: 'detail', type: 'mix', key: 'new' }))]) if (sec) sc.append(sec);
     const arts = S.artists.filter((a) => a.name !== 'Artista desconocido' && a.songs.length >= 3)
       .sort((a, b) => (b.songs.reduce((t, s) => t + nPlays(s), 0) * 1000 + b.songs.length) - (a.songs.reduce((t, s) => t + nPlays(s), 0) * 1000 + a.songs.length)).slice(0, 6);
     if (arts.length) {
-      const row = h('div', { class: 'hrow' });
+      const row = h('div', { class: 'hrow mix' });
       for (const a of arts) {
-        const m = h('div', { class: 'hmix' }, cov(a.songs[0], 230), h('div', { class: 'shade' }), h('div', { class: 'tx' }, h('small', null, 'Mezcla de'), h('b', null, a.name)));
+        const m = h('div', { class: 'hmix' }, cov(a.songs[0], 320), h('div', { class: 'shade' }), h('div', { class: 'tx' }, h('small', null, 'Mezcla de'), h('b', null, a.name)));
         m.addEventListener('click', () => playList(a.songs, null, 'Mezcla de ' + a.name, true));
         row.append(m);
       }
-      sc.append(h('section', { class: 'hsec' }, h('h3', null, 'Mezclas para ti'), row));
+      sc.append(h('section', { class: 'hsec' }, h('h3', null, 'Mezclas para ti', arrows(row)), row));
     }
     view.append(sc);
   }

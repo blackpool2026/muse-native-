@@ -95,8 +95,8 @@ const U7 = (() => {
   function settingsPanel() {
     const row = (lbl, sub, ctl) => h('div', { class: 'set' }, h('div', { class: 'lbl' }, lbl, sub ? h('small', null, sub) : null), ctl);
     return h('div', { class: 'panelc' }, h('h3', null, 'Sincronizar con el teléfono'),
-      row('Sellar canciones nuevas automáticamente', 'Guarda la fecha y un identificador dentro de los MP3 para que viajen con la canción al teléfono',
-        h('input', { type: 'checkbox', class: 'chk', checked: store.autoStamp !== false, onchange: (e) => { store.autoStamp = e.target.checked; save('autoStamp'); if (store.autoStamp) { toast('Se sellarán al buscar música'); scanLibrary(); } } })),
+      row('Sellar canciones nuevas automáticamente', 'Guarda la fecha y un identificador dentro de los MP3. Actívalo DESPUÉS de importar las fechas del teléfono, para que se guarde la fecha real',
+        h('input', { type: 'checkbox', class: 'chk', checked: store.autoStamp === true, onchange: (e) => { store.autoStamp = e.target.checked; save('autoStamp'); if (store.autoStamp) { toast('Se sellarán al buscar música'); scanLibrary(); } } })),
       row('Archivo de sincronización', 'Las canciones viajan con su sello. Este archivo lleva además tus favoritas, listas y artistas asignados: expórtalo aquí e impórtalo en Muse del teléfono, y al revés. Nunca borra nada.',
         h('span', { style: 'display:flex;gap:8px' },
           h('button', { class: 'btn ghost', onclick: doExport }, 'Exportar'),
