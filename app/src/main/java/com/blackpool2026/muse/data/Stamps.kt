@@ -10,6 +10,7 @@ import java.io.File
  */
 object Stamps {
     @Volatile private var map: Map<String, Long> = emptyMap()
+    @Volatile private var ids: Map<String, String> = emptyMap()
     @Volatile private var loaded = false
 
     fun key(s: Song) = "${s.path}|${s.size}"
@@ -25,8 +26,18 @@ object Stamps {
                 for (k in o.keys()) m[k] = o.optLong(k, 0L)
                 map = m
             }
+            val fi = File(ctx.filesDir, "stamp-ids.json")
+            if (fi.exists()) {
+                val o = JSONObject(fi.readText())
+                val m = HashMap<String, String>()
+                for (k in o.keys()) m[k] = o.optString(k, "")
+                ids = m
+            }
         } catch (_: Throwable) {}
     }
+
+    /** Identificador (MUSE_ID) del sello, o null. */
+    fun idOf(s: Song): String? = ids[key(s)]?.takeIf { it.isNotBlank() }
 
     /** Fecha del sello en segundos, o null si la canción no tiene. */
     fun dateOf(s: Song): Long? = map[key(s)]?.takeIf { it > 0 }
@@ -39,26 +50,34 @@ object Stamps {
     @Synchronized fun readNew(ctx: Context, all: List<Song>): Boolean {
         ensureLoaded(ctx)
         val cur = HashMap(map)
+        val curIds = HashMap(ids)
         var found = false
         var changed = false
         for (s in all) {
             if (!TagWriter.isMp3(s)) continue
             val k = key(s)
-            if (cur.containsKey(k)) continue
-            val d = try { ctx.contentResolver.openInputStream(s.uri)?.use { Id3.readStamp(it) } } catch (_: Throwable) { null }
-            cur[k] = d ?: 0L
+            // ya revisado; solo se vuelve a leer si tenía fecha pero aún no se había guardado su identificador
+            if (cur.containsKey(k) && (cur[k] == 0L || curIds.containsKey(k))) continue
+            val r = try { ctx.contentResolver.openInputStream(s.uri)?.use { Id3.readStampFull(it) } } catch (_: Throwable) { null }
+            cur[k] = r?.first ?: 0L
+            curIds[k] = r?.second ?: ""
             changed = true
-            if (d != null) found = true
+            if (r?.first != null) found = true
         }
         // olvida archivos que ya no existen
         val live = all.mapTo(HashSet()) { key(it) }
         if (cur.keys.retainAll(live)) changed = true
+        if (curIds.keys.retainAll(live)) changed = true
         if (changed) {
             map = cur
+            ids = curIds
             try {
                 val o = JSONObject()
                 for ((k, v) in cur) o.put(k, v)
                 File(ctx.filesDir, "stamps.json").writeText(o.toString())
+                val oi = JSONObject()
+                for ((k, v) in curIds) oi.put(k, v)
+                File(ctx.filesDir, "stamp-ids.json").writeText(oi.toString())
             } catch (_: Throwable) {}
         }
         return found

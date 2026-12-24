@@ -174,6 +174,12 @@ fun SettingsMain(vm: MuseViewModel) {
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.importBackup(uri)
     }
+    val syncOutLauncher = rememberLauncherForActivityResult(CreateInDownloads("application/json")) { uri ->
+        if (uri != null) vm.exportSync(uri)
+    }
+    val syncInLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importSync(uri)
+    }
 
     Column(Modifier.fillMaxSize()) {
         TopBar("Ajustes", { vm.pop() })
@@ -219,6 +225,8 @@ fun SettingsMain(vm: MuseViewModel) {
             }
             row { ListRow(I.Upload, "Exportar copia de seguridad", "Favoritas, listas, estadísticas y ajustes") { exportLauncher.launch("muse-copia.json") } }
             row { ListRow(I.Calendar, "Exportar fechas de las canciones", "Se guarda en Descargas como muse-fechas.json; cópialo a la PC") { datesLauncher.launch("muse-fechas.json") } }
+            row { ListRow(I.Share, "Sincronizar: enviar a la PC", "Favoritas, listas y artistas en Descargas como muse-sync.json") { syncOutLauncher.launch("muse-sync-android.json") } }
+            row { ListRow(I.Download, "Sincronizar: recibir de la PC", "Une lo que traiga el archivo muse-sync.json de la PC, sin borrar nada") { syncInLauncher.launch(arrayOf("*/*")) } }
             row { ListRow(I.Download, "Importar copia de seguridad", "Restaura lo que guardaste antes de desinstalar") { importLauncher.launch(arrayOf("*/*")) } }
             } } }
             item { Column { GroupHeader("Información"); GlassCard {
@@ -230,7 +238,7 @@ fun SettingsMain(vm: MuseViewModel) {
                     Covers.clearAll(); vm.toast("Caché limpiada")
                 }
             }
-            row { ListRow(I.Note, "Muse 3.12", "Reproductor nativo · com.blackpool2026.muse") {} }
+            row { ListRow(I.Note, "Muse 3.13", "Reproductor nativo · com.blackpool2026.muse") {} }
             } } }
         }
     }

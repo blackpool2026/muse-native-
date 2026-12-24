@@ -694,6 +694,47 @@ class MuseViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+
+    // ---------- sincronizar con la PC (muse-sync.json) ----------
+    fun exportSync(uri: Uri) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                try {
+                    val json = com.blackpool2026.muse.data.SyncFile.export(Library.all, Store.favorites, Store.playlists)
+                    ctx.contentResolver.openOutputStream(uri, "wt")?.use { it.write(json.toByteArray(Charsets.UTF_8)) } != null
+                } catch (_: Throwable) { false }
+            }
+            toast(if (ok) "Archivo de sincronización guardado" else "No se pudo guardar")
+        }
+    }
+
+    fun importSync(uri: Uri) {
+        viewModelScope.launch {
+            val text = withContext(Dispatchers.IO) {
+                try { ctx.contentResolver.openInputStream(uri)?.use { String(it.readBytes(), Charsets.UTF_8) } } catch (_: Throwable) { null }
+            }
+            var newFavs = 0
+            val artistGroups = HashMap<String, MutableList<Song>>()
+            val res = text?.let {
+                com.blackpool2026.muse.data.SyncFile.merge(it, Library.all) { favs, lists, arts ->
+                    val before = Store.favorites
+                    newFavs = favs.count { id -> !before.contains(id) }
+                    Store.setFavorites(before + favs)
+                    for ((name, ids) in lists) {
+                        val ex = Store.playlists.firstOrNull { p -> p.name.equals(name, ignoreCase = true) }
+                        if (ex == null) Store.createPlaylist(name, ids) else Store.addToPlaylist(ex.id, ids)
+                    }
+                    for ((id, a) in arts) Library.byId[id]?.let { sg -> artistGroups.getOrPut(a) { ArrayList() }.add(sg) }
+                }
+            }
+            if (res == null) { toast("Ese archivo no es de sincronización de Muse"); return@launch }
+            for ((a, list) in artistGroups) ArtistFix.set(ctx, list, a)
+            if (artistGroups.isNotEmpty()) scan(false)
+            toastLong("Sincronizado: $newFavs favoritas nuevas, ${res.lists} listas, ${res.artists} artistas" +
+                if (res.missing > 0) " · ${res.missing} canciones no encontradas aquí" else "")
+        }
+    }
+
     fun removeCover(list: List<Song>) {
         Covers.removeCustom(list.map { it.id })
         Covers.notifyChanged()

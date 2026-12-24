@@ -221,40 +221,47 @@ object Id3 {
      * Lee solo el sello de Muse (fecha en segundos) de un MP3 sin cargar la etiqueta completa
      * (se saltan las portadas). null si no tiene sello o no se puede leer.
      */
-    fun readStamp(src: InputStream): Long? {
+    fun readStamp(src: InputStream): Long? = readStampFull(src).first
+
+    /** Fecha (segundos) e identificador del sello de Muse de un MP3. Cada uno es null si no está. */
+    fun readStampFull(src: InputStream): Pair<Long?, String?> {
+        var date: Long? = null
+        var mid: String? = null
         val inp = BufferedInputStream(src, 32768)
         val h = ByteArray(10)
-        if (readFully(inp, h) < 10 || h[0] != 0x49.toByte() || h[1] != 0x44.toByte() || h[2] != 0x33.toByte()) return null
+        if (readFully(inp, h) < 10 || h[0] != 0x49.toByte() || h[1] != 0x44.toByte() || h[2] != 0x33.toByte()) return null to null
         val ver = h[3].toInt() and 0xFF
         val flags = h[5].toInt() and 0xFF
-        if (ver != 3 && ver != 4) return null
-        if ((flags and 0x80) != 0) return null
+        if (ver != 3 && ver != 4) return null to null
+        if ((flags and 0x80) != 0) return null to null
         val size = synchsafe(h, 6)
         var read = 0L
         if ((flags and 0x40) != 0) {
             val e = ByteArray(4)
-            if (readFully(inp, e) < 4) return null
+            if (readFully(inp, e) < 4) return null to null
             val len = if (ver == 4) synchsafe(e, 0) - 4 else be32(e, 0)
-            if (len < 0 || len > size) return null
+            if (len < 0 || len > size) return null to null
             skipN(inp, len.toLong()); read += 4 + len
         }
         val fh = ByteArray(10)
         while (read + 10 <= size) {
-            if (readFully(inp, fh) < 10) return null
+            if (readFully(inp, fh) < 10) break
             read += 10
-            if (fh[0].toInt() == 0) return null
+            if (fh[0].toInt() == 0) break
             val id = String(fh, 0, 4, Charsets.ISO_8859_1)
             val len = if (ver == 4) synchsafe(fh, 4) else be32(fh, 4)
-            if (len < 0 || read + len > size) return null
+            if (len < 0 || read + len > size) break
             if (id == "TXXX" && len in 2..512) {
                 val body = ByteArray(len)
-                if (readFully(inp, body) < len) return null
+                if (readFully(inp, body) < len) break
                 val t = txxx(body)
-                if (t != null && t.first == "MUSE_ADDED") return t.second.toLongOrNull()?.takeIf { it > 0 }
+                if (t != null && t.first == "MUSE_ADDED") date = t.second.toLongOrNull()?.takeIf { it > 0 }
+                else if (t != null && t.first == "MUSE_ID") mid = t.second.trim().ifBlank { null }
+                if (date != null && mid != null) break
             } else skipN(inp, len.toLong())
             read += len
         }
-        return null
+        return date to mid
     }
 
     private fun skipN(inp: InputStream, n: Long) {
