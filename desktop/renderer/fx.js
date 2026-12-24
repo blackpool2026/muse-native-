@@ -203,6 +203,7 @@ const FX = (() => {
     const row = (lbl, sub, ctl) => h('div', { class: 'set' }, h('div', { class: 'lbl' }, lbl, sub ? h('small', null, sub) : null), ctl);
     const p = h('div', { class: 'panelc' }, h('h3', null, 'Efectos y mini reproductor'),
       row('Efectos visuales', 'Animaciones, rebotes y fondo vivo', sel(['Automático', 'Reducidos', 'Completos'], store.fx || 0, (v) => { store.fx = v; save('fx'); applyFxMode(); })),
+      row('Letras desde internet', 'Busca letras sincronizadas en LRCLIB cuando la canción no trae. Solo se envían título, artista y duración', h('input', { type: 'checkbox', class: 'chk', checked: store.lyricsOnline !== false, onchange: (e) => { store.lyricsOnline = e.target.checked; save('lyricsOnline'); } })),
       row('Fondo vivo', 'Colores de la portada moviéndose despacio', h('input', { type: 'checkbox', class: 'chk', checked: store.liveBg !== false, onchange: (e) => { store.liveBg = e.target.checked; save('liveBg'); applyFxMode(); } })),
       row('Burbuja flotante', 'Mini reproductor que se queda en una esquina; arrástrala donde quieras', sel(['Apagada', 'Al minimizar Muse', 'Siempre visible'], store.bubble == null ? 1 : store.bubble, (v) => { store.bubble = v; save('bubble'); })));
     const d = h('div', { class: 'panelc' }, h('h3', null, 'Fechas de las canciones'),

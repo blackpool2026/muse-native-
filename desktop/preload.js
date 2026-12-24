@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('muse', {
   getStore: () => ipcRenderer.sendSync('store:get'),
   setStore: (k, v) => ipcRenderer.send('store:set', k, v),
@@ -13,5 +13,17 @@ contextBridge.exposeInMainWorld('muse', {
   importDates: () => ipcRenderer.invoke('dates:import'),
   setCover: (p) => ipcRenderer.invoke('cover:set', p),
   clearCover: (p) => ipcRenderer.invoke('cover:clear', p),
+  artistPhoto: (n) => ipcRenderer.invoke('artist:photo', n),
+  lyricsGet: (p, info, force) => ipcRenderer.invoke('lyrics:get', p, info, force),
+  lyricsImport: (p) => ipcRenderer.invoke('lyrics:import', p),
+  lyricsClear: (p) => ipcRenderer.invoke('lyrics:clear', p),
+  fullscreen: (on) => ipcRenderer.invoke('win:fullscreen', on),
+  onFullscreenLeft: (cb) => ipcRenderer.on('win:fs-left', () => cb()),
+  syncExport: (o) => ipcRenderer.invoke('sync:export', o),
+  syncImport: () => ipcRenderer.invoke('sync:import'),
+  onStampProgress: (cb) => ipcRenderer.on('stamp:progress', (_e, d) => cb(d)),
+  onStampDone: (cb) => ipcRenderer.on('stamp:done', (_e, d) => cb(d)),
+  isDir: (p) => ipcRenderer.invoke('fs:isDir', p),
+  pathOf: (f) => { try { return webUtils.getPathForFile(f); } catch (_) { return ''; } },
   fileUrl: (p) => 'muse-file://local/?p=' + encodeURIComponent(p)
 });

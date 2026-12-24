@@ -1,7 +1,7 @@
 {
   "name": "muse-desktop",
   "productName": "Muse",
-  "version": "1.4.0",
+  "version": "1.8.0",
   "description": "Muse - reproductor de m\u00fasica para Windows",
   "author": "blackpool2026",
   "main": "main.js",
@@ -27,6 +27,7 @@
       "main.js",
       "preload.js",
       "preload-bubble.js",
+      "stamp.js",
       "renderer/**/*",
       "package.json",
       "build/icon.ico"
