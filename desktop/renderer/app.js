@@ -434,6 +434,7 @@ function sortSongs(list) {
   return list.slice().sort((a, b) => cmp(a, b) * dir);
 }
 function filterSongs(list) {
+  if (window.U8) list = U8.byDate(list);
   const q = norm(S.query).trim(); if (!q) return list;
   const words = q.split(/\s+/);
   return list.filter((s) => { const hay = norm(s.title + ' ' + s.artist + ' ' + s.album); return words.every((w) => hay.includes(w)); });
@@ -468,6 +469,8 @@ function songMenu(x, y, s, list, label) {
     '-',
     { label: 'Ir al álbum', fn: () => go({ name: 'detail', type: 'album', key: s.album }) },
     { label: 'Ir al artista', fn: () => go({ name: 'detail', type: 'artist', key: s.artist }) },
+    { label: 'Información', fn: () => window.U8 && U8.info(s) },
+    { label: 'Importar letra (.lrc)…', fn: () => window.U8 && U8.importLyrics(s) },
     { label: 'Asignar artista…', fn: () => window.U7 && U7.assignArtist(s) },
     { label: 'Fecha de añadida…', fn: () => window.U7 && U7.setDate(s) },
     ...(window.FX ? FX.coverItems(s) : []),
@@ -511,6 +514,7 @@ function renderTop(title, opts = {}) {
     const sel = !window.FX ? h('span') : FX.dropdown(keys.map((k) => SORTS[k]), Math.max(0, keys.indexOf(store.sortKey)), (i) => { store.sortKey = keys[i]; save('sortKey'); render(); }, 'Ordenar');
     top.append(sel, h('button', { class: 'ibtn', title: store.sortAsc ? 'Ascendente' : 'Descendente', onclick: () => { store.sortAsc = !store.sortAsc; save('sortAsc'); render(); } }, icon(store.sortAsc ? 'back' : 'back').cloneNode(true)));
     top.lastChild.firstChild.style.transform = store.sortAsc ? 'rotate(90deg)' : 'rotate(-90deg)';
+    if (window.U8) top.append(U8.dateSelect());
     if (window.FX) top.append(FX.viewSelect());
   }
   if (opts.gview && window.FX) top.append(FX.groupSelect(opts.gview));
@@ -780,6 +784,7 @@ function viewSettings(view) {
   if (window.U5) sc.append(U5.settingsPanel());
   if (window.U6) sc.append(U6.settingsPanel());
   if (window.U7) sc.append(U7.settingsPanel());
+  if (window.U8) sc.append(U8.datesPanel());
   const inf = h('div', { class: 'panelc' }, h('h3', null, 'Acerca de'), h('div', { id: 'about', style: 'color:var(--dim)' }, 'Muse para Windows'));
   sc.append(inf);
   API.info().then((i) => { const a = $('#about'); if (a) a.textContent = 'Muse para Windows · versión ' + i.version + ' · tu música se queda en tu PC.'; });

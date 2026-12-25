@@ -122,7 +122,7 @@ ipcMain.handle('library:scan', async (e, folders) => {
         next[p] = { v: 3, m: st.mtimeMs, s: st.size, d };
         const born = st.birthtimeMs > 0 ? st.birthtimeMs : st.mtimeMs;
         const ov = store.dates && store.dates[path.basename(p).toLowerCase() + '|' + st.size];
-        songs.push({ id: p, path: p, added: Math.min(...[d.stamp, ov, st.mtimeMs, born].filter((x) => x > 0)), ...d });
+        songs.push({ id: p, path: p, added: d.stamp > 0 ? d.stamp : ov > 0 ? ov : Math.min(st.mtimeMs, born), src: d.stamp > 0 ? 'sello' : ov > 0 ? 'importada' : 'archivo', mt: st.mtimeMs, bn: born, size: st.size, ...d });
       } catch (_) {}
       done++;
       if (done % 25 === 0 || done === total) send();

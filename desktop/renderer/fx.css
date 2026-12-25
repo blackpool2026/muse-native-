@@ -305,3 +305,7 @@ body:not(.nofx) #pfull.immersive.playing .pcov .cov{animation:breathe 5s ease-in
 @container (min-width:860px){.hhome .hrow{--n:6}.hhome .hrow.mix{--n:4}}
 @container (min-width:1120px){.hhome .hrow{--n:7}.hhome .hrow.mix{--n:5}}
 @container (min-width:1420px){.hhome .hrow{--n:8}.hhome .hrow.mix{--n:6}}
+.infogrid{display:grid;grid-template-columns:150px 1fr;gap:8px 14px;max-width:640px;max-height:60vh;overflow:auto;font-size:14px}
+.infogrid b{color:var(--accent);font-weight:700}
+.infogrid span{word-break:break-all;color:var(--text)}
+#modal .box:has(.infogrid){width:min(680px,92vw)}
