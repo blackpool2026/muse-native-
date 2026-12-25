@@ -75,7 +75,7 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.re
 const DEF = {
   folders: [], theme: 'obsidiana', sortKey: 'title', sortAsc: true, volume: 0.8, boost: 0, speed: 1,
   shuffle: false, repeat: 0, eq: [0, 0, 0, 0, 0], bass: 0, favorites: {}, playlists: [], plays: {}, last: null,
-  normalize: false, normTarget: 1, gains: {}, xfade: 0, viewMode: 0, fx: 0, liveBg: true, bubble: 1, artistPhotos: true, autoStamp: false, artistFix: {}
+  normalize: false, normTarget: 1, gains: {}, xfade: 0, viewMode: 0, fx: 0, liveBg: true, bubble: 1, artistPhotos: true, autoStamp: false, artistFix: {}, dateFix: {}
 };
 const store = Object.assign({}, DEF, API.getStore() || {});
 const save = (k) => API.setStore(k, store[k]);
@@ -92,6 +92,9 @@ function indexLibrary(songs) {
   // Artistas puestos a mano (o recibidos del teléfono): solo sobreescriben el que trae el archivo.
   const fx = store.artistFix;
   if (fx) for (const s of songs) { const k = sidOf(s); if (k && fx[k]) s.artist = fx[k]; }
+  // Fecha de añadida puesta a mano: manda sobre cualquier otra.
+  const df = store.dateFix;
+  if (df) for (const s of songs) { if (df[s.id] > 0) s.added = df[s.id]; }
   S.songs = songs; S.byId = new Map(songs.map((s) => [s.id, s]));
   const al = new Map(), ar = new Map();
   for (const s of songs) {
@@ -466,6 +469,7 @@ function songMenu(x, y, s, list, label) {
     { label: 'Ir al álbum', fn: () => go({ name: 'detail', type: 'album', key: s.album }) },
     { label: 'Ir al artista', fn: () => go({ name: 'detail', type: 'artist', key: s.artist }) },
     { label: 'Asignar artista…', fn: () => window.U7 && U7.assignArtist(s) },
+    { label: 'Fecha de añadida…', fn: () => window.U7 && U7.setDate(s) },
     ...(window.FX ? FX.coverItems(s) : []),
     { label: 'Mostrar en el Explorador', fn: () => API.showInFolder(s.path) }
   ];

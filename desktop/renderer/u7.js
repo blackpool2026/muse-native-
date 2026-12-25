@@ -68,6 +68,29 @@ const U7 = (() => {
     render(true);
     toast(`${res.favs} favoritas nuevas, ${res.lists} listas, ${res.artists} artistas · ${res.missing} no encontradas`);
   }
+  // Cambia a mano la fecha de «Añadidas» de una canción. Acepta 24/12/2026 o 2026-12-24; vacío = volver a la automática.
+  function setDate(s) {
+    const d = new Date(s.added), p2 = (n) => String(n).padStart(2, '0');
+    const cur = d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+    const inp = h('input', { value: cur, placeholder: 'AAAA-MM-DD' });
+    const ok = () => {
+      const v = inp.value.trim(); let t = 0;
+      if (v) {
+        let m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/), y, mo, da;
+        if (m) { y = +m[1]; mo = +m[2]; da = +m[3]; } else if ((m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/))) { da = +m[1]; mo = +m[2]; y = +m[3]; }
+        if (!m) { toast('Usa el formato AAAA-MM-DD'); return; }
+        t = new Date(y, mo - 1, da, 12).getTime();
+        if (!(t > 0)) { toast('Fecha no válida'); return; }
+      }
+      store.dateFix = store.dateFix || {};
+      if (t) store.dateFix[s.id] = t; else delete store.dateFix[s.id];
+      save('dateFix'); closeModal(); scanLibrary(); toast(t ? 'Fecha cambiada' : 'Fecha automática');
+    };
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') ok(); });
+    modal('Fecha de añadida de «' + s.title + '»', h('div', null, h('div', { style: 'color:var(--dim);margin-bottom:8px' }, 'Déjala vacía para volver a la fecha automática.'), inp),
+      h('div', { style: 'display:flex;gap:10px;justify-content:flex-end;margin-top:14px' }, h('button', { class: 'btn ghost', onclick: closeModal }, 'Cancelar'), h('button', { class: 'btn', onclick: ok }, 'Aceptar')));
+    setTimeout(() => { inp.focus(); inp.select(); }, 30);
+  }
   function assignArtist(s) {
     askName('Artista para «' + s.title + '»', s.artist === UNK ? '' : s.artist, (n) => {
       const k = sidOf(s); if (!k) { toast('No se pudo identificar la canción'); return; }
@@ -103,6 +126,6 @@ const U7 = (() => {
           h('button', { class: 'btn ghost', onclick: doImport }, 'Importar'))));
   }
 
-  return { settingsPanel, assignArtist, merge, buildExport, index };
+  return { settingsPanel, assignArtist, setDate, merge, buildExport, index };
 })();
 window.U7 = U7;
