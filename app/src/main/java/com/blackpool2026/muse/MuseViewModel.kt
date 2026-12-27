@@ -31,6 +31,7 @@ import com.blackpool2026.muse.data.Loudness
 import com.blackpool2026.muse.data.Song
 import com.blackpool2026.muse.data.Store
 import com.blackpool2026.muse.data.ArtistFix
+import com.blackpool2026.muse.data.DateFix
 import com.blackpool2026.muse.data.UNKNOWN_ARTIST
 import com.blackpool2026.muse.data.norm
 import com.blackpool2026.muse.player.AudioFx
@@ -708,7 +709,7 @@ class MuseViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun importSync(uri: Uri) {
+    fun importSync(uri: Uri, mode: com.blackpool2026.muse.data.SyncFile.DateMode = com.blackpool2026.muse.data.SyncFile.DateMode.OLDEST) {
         viewModelScope.launch {
             val text = withContext(Dispatchers.IO) {
                 try { ctx.contentResolver.openInputStream(uri)?.use { String(it.readBytes(), Charsets.UTF_8) } } catch (_: Throwable) { null }
@@ -716,7 +717,7 @@ class MuseViewModel(app: Application) : AndroidViewModel(app) {
             var newFavs = 0
             val artistGroups = HashMap<String, MutableList<Song>>()
             val res = text?.let {
-                com.blackpool2026.muse.data.SyncFile.merge(it, Library.all) { favs, lists, arts ->
+                com.blackpool2026.muse.data.SyncFile.merge(it, Library.all, mode) { favs, lists, arts, dates ->
                     val before = Store.favorites
                     newFavs = favs.count { id -> !before.contains(id) }
                     Store.setFavorites(before + favs)
@@ -725,12 +726,13 @@ class MuseViewModel(app: Application) : AndroidViewModel(app) {
                         if (ex == null) Store.createPlaylist(name, ids) else Store.addToPlaylist(ex.id, ids)
                     }
                     for ((id, a) in arts) Library.byId[id]?.let { sg -> artistGroups.getOrPut(a) { ArrayList() }.add(sg) }
+                    if (dates.isNotEmpty()) DateFix.set(ctx, dates)
                 }
             }
             if (res == null) { toast("Ese archivo no es de sincronización de Muse"); return@launch }
             for ((a, list) in artistGroups) ArtistFix.set(ctx, list, a)
-            if (artistGroups.isNotEmpty()) scan(false)
-            toastLong("Sincronizado: $newFavs favoritas nuevas, ${res.lists} listas, ${res.artists} artistas" +
+            if (artistGroups.isNotEmpty() || res.dates > 0) scan(false)
+            toastLong("Sincronizado: $newFavs favoritas nuevas, ${res.lists} listas, ${res.artists} artistas, ${res.dates} fechas" +
                 if (res.missing > 0) " · ${res.missing} canciones no encontradas aquí" else "")
         }
     }

@@ -177,8 +177,21 @@ fun SettingsMain(vm: MuseViewModel) {
     val syncOutLauncher = rememberLauncherForActivityResult(CreateInDownloads("application/json")) { uri ->
         if (uri != null) vm.exportSync(uri)
     }
+    var syncAsk by remember { mutableStateOf(false) }
+    var syncMode by remember { mutableStateOf(com.blackpool2026.muse.data.SyncFile.DateMode.OLDEST) }
     val syncInLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vm.importSync(uri)
+        if (uri != null) vm.importSync(uri, syncMode)
+    }
+    if (syncAsk) {
+        val modes = com.blackpool2026.muse.data.SyncFile.DateMode.values()
+        val names = listOf("Copiar las de la PC", "La más antigua (recomendado)", "Mantener las mías")
+        MuseDialog("Fechas de \"Agregada\"", { syncAsk = false }, "Elegir archivo", { syncAsk = false; syncInLauncher.launch(arrayOf("*/*")) }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                MText("Favoritas, listas y artistas siempre se unen sin borrar nada. ¿Y el orden por fecha?", 14, maxLines = 4)
+                modes.forEachIndexed { i, m -> Pill(names[i], syncMode == m) { syncMode = m } }
+                MText("La más antigua corrige canciones que aquí salen como nuevas sin empeorar las demás.", 12, color = LocalMuse.current.textDim, maxLines = 3)
+            }
+        }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -225,8 +238,8 @@ fun SettingsMain(vm: MuseViewModel) {
             }
             row { ListRow(I.Upload, "Exportar copia de seguridad", "Favoritas, listas, estadísticas y ajustes") { exportLauncher.launch("muse-copia.json") } }
             row { ListRow(I.Calendar, "Exportar fechas de las canciones", "Se guarda en Descargas como muse-fechas.json; cópialo a la PC") { datesLauncher.launch("muse-fechas.json") } }
-            row { ListRow(I.Share, "Sincronizar: enviar a la PC", "Favoritas, listas y artistas en Descargas como muse-sync.json") { syncOutLauncher.launch("muse-sync-android.json") } }
-            row { ListRow(I.Download, "Sincronizar: recibir de la PC", "Une lo que traiga el archivo muse-sync.json de la PC, sin borrar nada") { syncInLauncher.launch(arrayOf("*/*")) } }
+            row { ListRow(I.Share, "Sincronizar: enviar a la PC", "Favoritas, listas, artistas y fechas en Descargas como muse-sync-android.json") { syncOutLauncher.launch("muse-sync-android.json") } }
+            row { ListRow(I.Download, "Sincronizar: recibir de la PC", "Une favoritas, listas, artistas y, si quieres, el orden por fecha, sin borrar nada") { syncAsk = true } }
             row { ListRow(I.Download, "Importar copia de seguridad", "Restaura lo que guardaste antes de desinstalar") { importLauncher.launch(arrayOf("*/*")) } }
             } } }
             item { Column { GroupHeader("Información"); GlassCard {
@@ -238,7 +251,7 @@ fun SettingsMain(vm: MuseViewModel) {
                     Covers.clearAll(); vm.toast("Caché limpiada")
                 }
             }
-            row { ListRow(I.Note, "Muse 3.13", "Reproductor nativo · com.blackpool2026.muse") {} }
+            row { ListRow(I.Note, "Muse 3.14", "Reproductor nativo · com.blackpool2026.muse") {} }
             } } }
         }
     }

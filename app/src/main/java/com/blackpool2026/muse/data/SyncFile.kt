@@ -16,7 +16,10 @@ object SyncFile {
 
     fun sidOf(s: Song): String? = Stamps.idOf(s) ?: fp(s.title)
 
-    class Result(var favs: Int = 0, var lists: Int = 0, var artists: Int = 0, var missing: Int = 0)
+    /** Qué hacer con las fechas recibidas: usar las del archivo, la más antigua, o no tocar las mías. */
+    enum class DateMode { THEIRS, OLDEST, MINE }
+
+    class Result(var favs: Int = 0, var lists: Int = 0, var artists: Int = 0, var missing: Int = 0, var dates: Int = 0)
 
     fun export(songs: List<Song>, favorites: Set<Long>, playlists: List<Playlist>): String {
         val byId = songs.associateBy { it.id }
@@ -39,11 +42,20 @@ object SyncFile {
             ar.put(id, a)
         }
         o.put("artists", ar)
+        val dt = JSONObject()
+        for (s in songs) {
+            val id = sidOf(s) ?: continue
+            if (s.dateAdded > 0) dt.put(id, s.dateAdded)
+        }
+        o.put("dates", dt)
         return o.toString()
     }
 
     /** Une lo recibido con lo que ya hay. Nunca borra nada. Devuelve null si el archivo no es de Muse. */
-    fun merge(text: String, songs: List<Song>, apply: (favs: Set<Long>, lists: List<Pair<String, List<Long>>>, artists: Map<Long, String>) -> Unit): Result? {
+    fun merge(
+        text: String, songs: List<Song>, mode: DateMode,
+        apply: (favs: Set<Long>, lists: List<Pair<String, List<Long>>>, artists: Map<Long, String>, dates: Map<Song, Long>) -> Unit
+    ): Result? {
         val o = try { JSONObject(text) } catch (_: Throwable) { return null }
         if (o.optInt("muse", 0) != 1) return null
         val bySid = HashMap<String, MutableList<Song>>()
@@ -82,8 +94,20 @@ object SyncFile {
                 f.forEach { arts[it.id] = name }
             }
         }
-        apply(favs, lists, arts)
-        r.favs = favs.size; r.lists = lists.size; r.artists = arts.size
+        val dates = HashMap<Song, Long>()
+        if (mode != DateMode.MINE) {
+            o.optJSONObject("dates")?.let { dj ->
+                for (k in dj.keys()) {
+                    val inc = dj.optLong(k, 0L)
+                    if (inc <= 0) continue
+                    val s = find(k).firstOrNull() ?: continue
+                    val take = if (mode == DateMode.THEIRS) Math.abs(inc - s.dateAdded) > 1 else inc < s.dateAdded - 1
+                    if (take) dates[s] = inc
+                }
+            }
+        }
+        apply(favs, lists, arts, dates)
+        r.favs = favs.size; r.lists = lists.size; r.artists = arts.size; r.dates = dates.size
         return r
     }
 }

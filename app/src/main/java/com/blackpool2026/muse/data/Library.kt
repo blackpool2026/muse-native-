@@ -36,6 +36,7 @@ object Library {
         val s = Store.settings
         Stamps.ensureLoaded(ctx)
         ArtistFix.ensureLoaded(ctx)
+        DateFix.ensureLoaded(ctx)
         val out = ArrayList<Song>()
         if (hasPermission(ctx)) {
             val proj = arrayOf(
@@ -79,6 +80,7 @@ object Library {
                         // El sello de Muse (si el MP3 lo trae) manda sobre la fecha del sistema.
                         val st = Stamps.dateOf(song)
                         var fin = if (st != null) song.copy(dateAdded = st) else song
+                        DateFix.dateOf(fin)?.let { fin = fin.copy(dateAdded = it) }
                         // Artista puesto a mano en Muse (para canciones sin artista).
                         val fx = ArtistFix.artistOf(fin)
                         if (fx != null) fin = fin.copy(artist = fx)
